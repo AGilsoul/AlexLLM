@@ -3,8 +3,9 @@ cmake_minimum_required(VERSION 3.18...3.27)
 set(CMAKE_CUDA_ARCHITECTURES native)
 
 project(AlexLLM LANGUAGES CXX CUDA) # Replace 'my_project' with the name of your project
+find_package(CUDAToolkit REQUIRED)
 
-set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CUDA_STANDARD 17)
 set(CMAKE_CUDA_STANDARD_REQUIRED ON)
@@ -32,10 +33,38 @@ find_package(nanobind CONFIG REQUIRED)
 
 add_library(alexllm_core STATIC
     src/tensor.cpp 
+    src/storage.cpp
     src/kernels.cu
 )
 set_target_properties(alexllm_core PROPERTIES POSITION_INDEPENDENT_CODE ON)
 target_include_directories(alexllm_core PUBLIC include)
+target_link_libraries(alexllm_core PUBLIC CUDA::cudart_static)
 
 nanobind_add_module(my_ext src/my_ext.cpp)
 target_link_libraries(my_ext PRIVATE alexllm_core)
+
+
+# ---------------- Tests ----------------
+include(FetchContent)
+
+FetchContent_Declare(
+  googletest
+  URL https://github.com/google/googletest/archive/refs/tags/v1.15.2.zip
+  DOWNLOAD_EXTRACT_TIMESTAMP TRUE
+)
+
+# Windows/MSVC: make GoogleTest use the same C runtime as the rest of the project
+set(gtest_force_shared_crt ON CACHE BOOL "" FORCE)
+
+FetchContent_MakeAvailable(googletest)
+
+enable_testing()
+
+add_executable(alexllm_tests
+  tests/test_storage.cpp
+)
+target_link_libraries(alexllm_tests PRIVATE alexllm_core GTest::gtest_main)
+
+include(GoogleTest)
+gtest_discover_tests(alexllm_tests)
+
