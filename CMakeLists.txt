@@ -62,6 +62,7 @@ enable_testing()
 
 add_executable(alexllm_tests
   tests/test_storage.cpp
+  tests/test_tensor.cpp
 )
 target_link_libraries(alexllm_tests PRIVATE alexllm_core GTest::gtest_main)
 
