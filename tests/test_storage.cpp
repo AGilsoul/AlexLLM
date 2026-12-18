@@ -1,7 +1,6 @@
 #include <gtest/gtest.h>
 #include <stdexcept>
 #include <cmath>
-#include <memory>
 #include <vector>
 #include "storage.h"
 
@@ -16,7 +15,7 @@ TEST(CPUStorageConstructor, Store0Bytes)
     size_t nBytes = 0;
     Device dev = Device::CPU;
     Storage storage(nBytes, dev);
-    ASSERT_EQ(storage.data(), nullptr);
+    EXPECT_EQ(storage.data(), nullptr);
 }
 
 // Tests that 8 bytes store on the CPU
@@ -43,7 +42,7 @@ TEST(CPUStorageCopy, Copy0BytesFromHost)
     Storage storage(nBytes, Device::CPU);
     vector<float> host(5);
     storage.copyFromHost(host.data(), 0);
-    ASSERT_EQ(storage.data(), nullptr);
+    EXPECT_EQ(storage.data(), nullptr);
 }
 
 // Tests that 4 bytes can be copied to and from the CPU
@@ -55,7 +54,7 @@ TEST(CPUStorageCopy, Copy4BytesFromToHost)
     storage.copyFromHost(host.data(), nBytes);
     vector<float> dstHost(4);
     storage.copyToHost(dstHost.data(), nBytes);
-    ASSERT_EQ(host, dstHost);
+    EXPECT_EQ(host, dstHost);
 }
 
 // Tests that 0 bytes don't store on the GPU
@@ -64,7 +63,7 @@ TEST(GPUStorageConstructor, Store0Bytes)
     size_t nBytes = 0;
     Device dev = Device::GPU;
     Storage storage(nBytes, dev);
-    ASSERT_EQ(storage.data(), nullptr);
+    EXPECT_EQ(storage.data(), nullptr);
 }
 
 // Tests that 8 bytes store on the GPU
@@ -91,7 +90,7 @@ TEST(GPUStorageCopy, Copy0BytesFromHost)
     Storage storage(nBytes, Device::GPU);
     vector<float> host(5);
     storage.copyFromHost(host.data(), 0);
-    ASSERT_EQ(storage.data(), nullptr);
+    EXPECT_EQ(storage.data(), nullptr);
 }
 
 // Tests that 4 bytes can be copied to and from the GPU
@@ -103,5 +102,5 @@ TEST(GPUStorageCopy, Copy4BytesFromToHost)
     storage.copyFromHost(host.data(), nBytes);
     vector<float> dstHost(4);
     storage.copyToHost(dstHost.data(), nBytes);
-    ASSERT_EQ(host, dstHost);
+    EXPECT_EQ(host, dstHost);
 }

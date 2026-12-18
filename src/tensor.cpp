@@ -8,6 +8,7 @@ using std::vector;
 using std::any_of;
 using std::move;
 using std::invalid_argument;
+using std::logic_error;
 using std::make_shared;
 
 Tensor::Tensor(vector<int64_t> shape, Device dev, DataType dtype)
@@ -49,6 +50,64 @@ Tensor::Tensor(vector<int64_t> shape, Device dev, DataType dtype)
 }
 
 
+Tensor Tensor::toHost() const
+{
+    if (!this->is_contiguous())
+    {
+        throw logic_error("Non-contiguous tensors not implemented");
+    }
+    // If this tensor is already on the host (the CPU), then just return this tensor
+    if (this->storage_->device() == Device::CPU)
+    {
+        return *this;
+    }
+    else if (this->storage_->device() == Device::GPU)
+    {
+        // Create a new tensor on the CPU
+        Tensor hostTensor(this->shape_, Device::CPU, this->dtype_);
+
+        size_t nBytes = this->numel_ * dataSize(this->dtype_);
+        size_t byteOffset = this->offset_ * dataSize(this->dtype_);
+
+        // Copy the data from this tensor to the new CPU tensor
+        this->storage_->copyToHost(hostTensor.storage_->data(), nBytes, byteOffset);
+        return hostTensor;
+    }
+    else
+    {
+        throw logic_error("Unimplemented device type.");
+    }
+}
+
+Tensor Tensor::toDevice() const
+{
+    if (!this->is_contiguous())
+    {
+        throw logic_error("Non-contiguous tensors not implemented");
+    }
+    // If this tensor is already on the device (the GPU), then just return this tensor
+    if (this->storage_->device() == Device::GPU)
+    {
+        return *this;
+    }
+    else if (this->storage_->device() == Device::CPU)
+    {
+        // Create a new tensor on the GPU
+        Tensor devTensor(this->shape_, Device::GPU, this->dtype_);
+
+        size_t nBytes = this->numel_ * dataSize(this->dtype_);
+        size_t byteOffset = this->offset_ * dataSize(this->dtype_);
+
+        // Copy the data from this tensor to the new GPU tensor
+        devTensor.storage_->copyFromHost(static_cast<const char*>(this->storage_->data()) + byteOffset, nBytes);
+        return devTensor;
+    }
+    else
+    {
+        throw logic_error("Unimplemented device type.");
+    }
+}
+
 const shared_ptr<Storage>& Tensor::storage() const
 {
     return this->storage_;
@@ -74,3 +133,7 @@ const vector<int64_t>& Tensor::strides() const
     return this->strides_;
 }
 
+bool Tensor::is_contiguous() const
+{
+    return true;
+}

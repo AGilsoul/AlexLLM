@@ -51,7 +51,7 @@ TEST(TensorConstructor, RowVectorShape)
 }
 
 // Tests tensor constructor with matrix shape
-TEST(Tensorconstructor, MatrixShape1)
+TEST(TensorConstructor, MatrixShape1)
 {
     vector<int64_t> shape = {3, 5};
     Tensor matTen(shape, Device::CPU);
@@ -60,7 +60,7 @@ TEST(Tensorconstructor, MatrixShape1)
     EXPECT_EQ(matTen.strides(), vector<int64_t>({5, 1}));
     EXPECT_EQ(matTen.storage()->numBytes(), 60);
 }
-TEST(Tensorconstructor, MatrixShape2)
+TEST(TensorConstructor, MatrixShape2)
 {
     vector<int64_t> shape = {5, 3};
     Tensor matTen(shape, Device::CPU);
@@ -71,7 +71,7 @@ TEST(Tensorconstructor, MatrixShape2)
 }
 
 // Tests tensor constructor with a rank 3 tensor
-TEST(Tensorconstructor, Rank3Tensor)
+TEST(TensorConstructor, Rank3Tensor)
 {
     vector<int64_t> shape = {5, 3, 7};
     Tensor matTen(shape, Device::CPU);
@@ -82,7 +82,7 @@ TEST(Tensorconstructor, Rank3Tensor)
 }
 
 // Tests tensor constructor with a rank 4 tensor
-TEST(Tensorconstructor, Rank4Tensor)
+TEST(TensorConstructor, Rank4Tensor)
 {
     vector<int64_t> shape = {5, 3, 7, 4};
     Tensor matTen(shape, Device::CPU);
@@ -90,5 +90,32 @@ TEST(Tensorconstructor, Rank4Tensor)
     EXPECT_EQ(matTen.offset(), 0);
     EXPECT_EQ(matTen.strides(), vector<int64_t>({84, 28, 4, 1}));
     EXPECT_EQ(matTen.storage()->numBytes(), 1680);
+}
+
+// Tests that tensors and their data get copied from the CPU, to the GPU, and back to the CPU
+TEST(TensorCopy, CopyToDeviceToHost)
+{
+    vector<int64_t> shape = {2, 3};
+    Tensor cpuTen1(shape, Device::CPU);
+
+    vector<float> cpuVec1 = {1, 2, 3, 4, 5, 6};
+    size_t nBytes = 24;
+
+    cpuTen1.storage()->copyFromHost(cpuVec1.data(), 24);
+
+    Tensor gpuTen = cpuTen1.toDevice();
+    EXPECT_EQ(gpuTen.storage()->device(), Device::GPU);
+    EXPECT_NE(gpuTen.storage(), cpuTen1.storage());
+
+    Tensor cpuTen2 = gpuTen.toHost();
+    EXPECT_NE(cpuTen2.storage(), cpuTen1.storage());
+    vector<float> cpuVec2(6);
+    cpuTen2.storage()->copyToHost(cpuVec2.data(), nBytes);
+
+    EXPECT_EQ(cpuTen2.numel(), 6);
+    EXPECT_EQ(cpuTen2.offset(), 0);
+    EXPECT_EQ(cpuTen2.strides(), vector<int64_t>({3, 1}));
+    EXPECT_EQ(cpuTen2.storage()->numBytes(), 24);
+    EXPECT_EQ(cpuVec2, cpuVec1);
 }
 
