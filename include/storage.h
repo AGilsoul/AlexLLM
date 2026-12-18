@@ -48,6 +48,24 @@ class Storage
          */
         Device device() const;
 
+        /**
+         * @brief Copies data from the Storage object memory to the destination address
+         * 
+         * @param dst Destination to copy to
+         * @param nBytes Number of bytes to copy
+         * @param offset Offset on Storage address
+         */
+        void copyToHost(void* dst, size_t nBytes, size_t offset = 0) const;
+
+        /**
+         * @brief Copies data to the Storage object memory from the source address
+         * 
+         * @param src Address to copy from
+         * @param nBytes Number of bytes to copy
+         * @param offset Offset on Storage address
+         */
+        void copyFromHost(const void* src, size_t nBytes, size_t offset = 0);
+
     private:
         void* mem_ = nullptr;
         size_t nBytes_;
