@@ -89,6 +89,13 @@ class Tensor
          */
         bool isContiguous() const;
 
+        /**
+         * @brief Creates a copy of this tensor with contiguous data
+         * 
+         * @return Tensor 
+         */
+        Tensor toContiguous() const;
+
     private:
         /**
          * @brief Construct a new Tensor object, assumed to be on the same device as the calling Tensor

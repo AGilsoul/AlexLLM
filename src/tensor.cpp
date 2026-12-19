@@ -181,6 +181,36 @@ bool Tensor::isContiguous() const
     return true;
 }
 
+Tensor Tensor::toContiguous() const
+{
+    // If this tensor is already contiguous, return itself
+    if (this->isContiguous())
+    {
+        return *this;
+    }
+    // If not contiguous, create a copy of it, but copy the data over to a new tensor
+    // The copy tensor will be filled in a contiguous order
+    else
+    {
+        int64_t nDim = this->shape_.size();
+        Tensor contTensor(this->shape_, this->storage_->device(), this->dtype_);
+        // Now fill with data
+        for (int64_t elem = 0; elem < this->numel_; elem++)
+        {
+            // Get all of the indices for each dimension for the current element
+            int64_t curElem = elem;
+            vector<int64_t> indices(nDim);
+            for (int d = 0; d < nDim; d++)
+            {
+                indices[d] = curElem % this->shape_[d];
+                curElem /= this->shape_[d];
+            }
+            // Now set contTensor.storage()->data()[elem]
+            // to this->storage_->data()[index computed from indices vector]
+        }
+    }
+}
+
 
 Tensor::Tensor(shared_ptr<Storage> storage, vector<int64_t> shape, vector<int64_t> strides, int64_t offset, DataType dtype)
 {
