@@ -1,10 +1,12 @@
 #include <gtest/gtest.h>
 #include <stdexcept>
 #include <vector>
+#include <utility>
 #include "tensor.h"
 
 using std::invalid_argument;
 using std::vector;
+using std::swap;
 
 // Tests empty tensor constructor fails with invalid shapes
 TEST(TensorConstructor, FailInvalidShapeNegative)
@@ -26,6 +28,7 @@ TEST(TensorConstructor, ScalarShape)
     EXPECT_EQ(scalarTens.offset(), 0);
     EXPECT_EQ(scalarTens.strides().size(), 0);
     EXPECT_EQ(scalarTens.storage()->numBytes(), 4);
+    EXPECT_TRUE(scalarTens.isContiguous());
 }
 
 // Tests tensor constructor with column vector shape
@@ -37,6 +40,7 @@ TEST(TensorConstructor, ColumnVectorShape)
     EXPECT_EQ(vecTen.offset(), 0);
     EXPECT_EQ(vecTen.strides(), vector<int64_t>({1, 1}));
     EXPECT_EQ(vecTen.storage()->numBytes(), 20);
+    EXPECT_TRUE(vecTen.isContiguous());
 }
 
 // Tests tensor constructor with row vector shape
@@ -48,6 +52,7 @@ TEST(TensorConstructor, RowVectorShape)
     EXPECT_EQ(vecTen.offset(), 0);
     EXPECT_EQ(vecTen.strides(), vector<int64_t>({5, 1}));
     EXPECT_EQ(vecTen.storage()->numBytes(), 20);
+    EXPECT_TRUE(vecTen.isContiguous());
 }
 
 // Tests tensor constructor with matrix shape
@@ -59,6 +64,7 @@ TEST(TensorConstructor, MatrixShape1)
     EXPECT_EQ(matTen.offset(), 0);
     EXPECT_EQ(matTen.strides(), vector<int64_t>({5, 1}));
     EXPECT_EQ(matTen.storage()->numBytes(), 60);
+    EXPECT_TRUE(matTen.isContiguous());
 }
 TEST(TensorConstructor, MatrixShape2)
 {
@@ -68,6 +74,7 @@ TEST(TensorConstructor, MatrixShape2)
     EXPECT_EQ(matTen.offset(), 0);
     EXPECT_EQ(matTen.strides(), vector<int64_t>({3, 1}));
     EXPECT_EQ(matTen.storage()->numBytes(), 60);
+    EXPECT_TRUE(matTen.isContiguous());
 }
 
 // Tests tensor constructor with a rank 3 tensor
@@ -79,6 +86,7 @@ TEST(TensorConstructor, Rank3Tensor)
     EXPECT_EQ(matTen.offset(), 0);
     EXPECT_EQ(matTen.strides(), vector<int64_t>({21, 7, 1}));
     EXPECT_EQ(matTen.storage()->numBytes(), 420);
+    EXPECT_TRUE(matTen.isContiguous());
 }
 
 // Tests tensor constructor with a rank 4 tensor
@@ -90,6 +98,7 @@ TEST(TensorConstructor, Rank4Tensor)
     EXPECT_EQ(matTen.offset(), 0);
     EXPECT_EQ(matTen.strides(), vector<int64_t>({84, 28, 4, 1}));
     EXPECT_EQ(matTen.storage()->numBytes(), 1680);
+    EXPECT_TRUE(matTen.isContiguous());
 }
 
 // Tests that tensors and their data get copied from the CPU, to the GPU, and back to the CPU
@@ -101,13 +110,14 @@ TEST(TensorCopy, CopyToDeviceToHost)
     vector<float> cpuVec1 = {1, 2, 3, 4, 5, 6};
     size_t nBytes = 24;
 
-    cpuTen1.storage()->copyFromHost(cpuVec1.data(), 24);
+    cpuTen1.storage()->copyFromHost(cpuVec1.data(), nBytes);
 
     Tensor gpuTen = cpuTen1.toDevice();
     EXPECT_EQ(gpuTen.storage()->device(), Device::GPU);
     EXPECT_NE(gpuTen.storage(), cpuTen1.storage());
 
     Tensor cpuTen2 = gpuTen.toHost();
+    EXPECT_EQ(cpuTen2.storage()->device(), Device::CPU);
     EXPECT_NE(cpuTen2.storage(), cpuTen1.storage());
     vector<float> cpuVec2(6);
     cpuTen2.storage()->copyToHost(cpuVec2.data(), nBytes);
@@ -115,7 +125,111 @@ TEST(TensorCopy, CopyToDeviceToHost)
     EXPECT_EQ(cpuTen2.numel(), 6);
     EXPECT_EQ(cpuTen2.offset(), 0);
     EXPECT_EQ(cpuTen2.strides(), vector<int64_t>({3, 1}));
-    EXPECT_EQ(cpuTen2.storage()->numBytes(), 24);
+    EXPECT_EQ(cpuTen2.storage()->numBytes(), nBytes);
     EXPECT_EQ(cpuVec2, cpuVec1);
 }
 
+// Tests that tensors on the CPU getting copied to the CPU just return themselves
+TEST(TensorCopy, CopyToHostToHost)
+{
+    vector<int64_t> shape = {2, 3};
+    Tensor cpuTen1(shape, Device::CPU);
+
+    vector<float> cpuVec1 = {1, 2, 3, 4, 5, 6};
+    size_t nBytes = 24;
+
+    cpuTen1.storage()->copyFromHost(cpuVec1.data(), nBytes);
+
+    Tensor cpuTen2 = cpuTen1.toHost();
+    EXPECT_EQ(cpuTen1.storage(), cpuTen2.storage());
+}
+
+// Tests that tensors on the GPU getting copied to the GPU just return themselves
+TEST(TensorCopy, CopyToDeviceToDevice)
+{
+    vector<int64_t> shape = {2, 3};
+    Tensor gpuTen1(shape, Device::GPU);
+
+    vector<float> gpuVec1 = {1, 2, 3, 4, 5, 6};
+    size_t nBytes = 24;
+
+    gpuTen1.storage()->copyFromHost(gpuVec1.data(), nBytes);
+
+    Tensor gpuTen2 = gpuTen1.toDevice();
+    EXPECT_EQ(gpuTen1.storage(), gpuTen2.storage());
+}
+
+// Tests that a basic matrix can be transposed properly
+TEST(TensorTranspose, BasicMatrixTest)
+{
+    Tensor matTen({2, 3}, Device::CPU);
+    Tensor matTranspose = matTen.transpose(0, 1);
+    EXPECT_EQ(matTranspose.shape(), vector<int64_t>({3, 2}));
+    EXPECT_EQ(matTranspose.strides(), vector<int64_t>({1, 3}));
+    EXPECT_EQ(matTen.offset(), matTranspose.offset());
+    EXPECT_EQ(matTen.storage(), matTranspose.storage());
+    EXPECT_FALSE(matTranspose.isContiguous());
+}
+
+// Tests that a basic matrix can be transposed properly with negative indices
+TEST(TensorTranspose, BasicMatrixTestNegIndices)
+{
+    Tensor matTen({2, 3}, Device::CPU);
+    Tensor matTranspose = matTen.transpose(-2, -1);
+    EXPECT_EQ(matTranspose.shape(), vector<int64_t>({3, 2}));
+    EXPECT_EQ(matTranspose.strides(), vector<int64_t>({1, 3}));
+    EXPECT_EQ(matTen.offset(), matTranspose.offset());
+    EXPECT_EQ(matTen.storage(), matTranspose.storage());
+    EXPECT_FALSE(matTranspose.isContiguous());
+}
+
+// Tests that a basic matrix won't be transposed with out of bounds indices
+TEST(TensorTranspose, OutOfBoundsIndex)
+{
+    Tensor matTen({2, 3}, Device::CPU);
+    EXPECT_THROW(matTen.transpose(0, 2), invalid_argument);
+    EXPECT_THROW(matTen.transpose(-3, -1), invalid_argument);
+}
+
+// Tests that a basic matrix, when transposed twice, gives the same result
+TEST(TensorTranspose, TranposeOfTranspose)
+{
+    Tensor matTen({2, 3}, Device::CPU);
+    Tensor newMatTen = matTen.transpose(0, 1).transpose(0, 1);
+    
+    EXPECT_EQ(matTen.shape(), newMatTen.shape());
+    EXPECT_EQ(matTen.strides(), newMatTen.strides());
+    EXPECT_EQ(matTen.offset(), newMatTen.offset());
+    EXPECT_EQ(matTen.storage(), newMatTen.storage());
+    EXPECT_TRUE(newMatTen.isContiguous());
+}
+
+// Tests a transpose in the middle of a rank 4 matrix
+TEST(TensorTranspose, Rank4Transpose)
+{
+    Tensor tensor({2, 3, 4, 5}, Device::CPU);
+    Tensor transTensor = tensor.transpose(1, 2);
+    vector<int64_t> expectShape = tensor.shape();
+    swap(expectShape[1], expectShape[2]);
+    vector<int64_t> expectStrides = tensor.strides();
+    swap(expectStrides[1], expectStrides[2]);
+    
+    EXPECT_EQ(transTensor.shape(), expectShape);
+    EXPECT_EQ(transTensor.strides(), expectStrides);
+    EXPECT_EQ(transTensor.offset(), tensor.offset());
+    EXPECT_EQ(transTensor.storage(), tensor.storage());
+    EXPECT_FALSE(transTensor.isContiguous());
+}
+
+// Tests that transposing two of the same dimensions changes nothing
+TEST(TensorTranspose, TranposeSameDim)
+{
+    Tensor matTen({2, 3}, Device::CPU);
+    Tensor newMatTen = matTen.transpose(1, 1);
+    
+    EXPECT_EQ(matTen.shape(), newMatTen.shape());
+    EXPECT_EQ(matTen.strides(), newMatTen.strides());
+    EXPECT_EQ(matTen.offset(), newMatTen.offset());
+    EXPECT_EQ(matTen.storage(), newMatTen.storage());
+    EXPECT_TRUE(newMatTen.isContiguous());
+}

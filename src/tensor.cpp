@@ -2,6 +2,7 @@
 #include <algorithm>
 #include <stdexcept>
 #include <memory>
+#include <utility>
 #include "tensor.h"
 
 using std::vector;
@@ -10,18 +11,13 @@ using std::move;
 using std::invalid_argument;
 using std::logic_error;
 using std::make_shared;
+using std::to_string;
+using std::swap;
 
 Tensor::Tensor(vector<int64_t> shape, Device dev, DataType dtype)
 {
-    // First check that all shape values are positive
-    bool shape_invalid = any_of(shape.begin(), shape.end(), [](int64_t n) {
-        return n <= 0;
-    });
-    if (shape_invalid)
-    {
-        throw invalid_argument("Tensor shape values must be positive.");
-    }
-
+    validateShape(shape);
+    
     // Move the copied vector shape
     this->shape_ = move(shape);
 
@@ -52,7 +48,7 @@ Tensor::Tensor(vector<int64_t> shape, Device dev, DataType dtype)
 
 Tensor Tensor::toHost() const
 {
-    if (!this->is_contiguous())
+    if (!this->isContiguous())
     {
         throw logic_error("Non-contiguous tensors not implemented");
     }
@@ -81,7 +77,7 @@ Tensor Tensor::toHost() const
 
 Tensor Tensor::toDevice() const
 {
-    if (!this->is_contiguous())
+    if (!this->isContiguous())
     {
         throw logic_error("Non-contiguous tensors not implemented");
     }
@@ -106,6 +102,36 @@ Tensor Tensor::toDevice() const
     {
         throw logic_error("Unimplemented device type.");
     }
+}
+
+Tensor Tensor::transpose(int64_t dim0, int64_t dim1) const 
+{
+    int64_t oldDim0 = dim0;
+    int64_t oldDim1 = dim1;
+    // Accept negative arguments (-1 is last element, -2 second to last, etc.)
+    int64_t nDim = int64_t(this->shape_.size());
+    if (dim0 < 0)
+    {
+        dim0 = nDim + dim0;
+    }
+    if (dim1 < 0)
+    {
+        dim1 = nDim + dim1;
+    }
+
+    // Check the dimensions are actually found in the Tensor
+    if (dim0 >= nDim || dim0 < 0 || dim1 >= nDim || dim1 < 0)
+    {
+        throw invalid_argument(string("Dimensions ") + to_string(oldDim0) + ", " + to_string(oldDim1) + " not in Tensor with # dimensions " + to_string(this->shape_.size()));
+    }
+
+    // Just create new tensor with same data, but shape and stride flipped
+    vector<int64_t> tShape = this->shape_;
+    vector<int64_t> tStrides = this->strides_;
+    swap(tShape[dim0], tShape[dim1]);
+    swap(tStrides[dim0], tStrides[dim1]);
+
+    return Tensor(this->storage_, move(tShape), move(tStrides), this->offset_, this->dtype_);
 }
 
 const shared_ptr<Storage>& Tensor::storage() const
@@ -133,7 +159,82 @@ const vector<int64_t>& Tensor::strides() const
     return this->strides_;
 }
 
-bool Tensor::is_contiguous() const
+bool Tensor::isContiguous() const
 {
+    // A scalar will by default be contiguous
+    if (this->shape_.size() == 0)
+    {
+        return true;
+    }
+
+    int64_t expectedStride = 1;
+    // Walk backwards through every stride, and make sure it matches
+    for (int i = int(this->strides_.size()) - 1; i >= 0; i--)
+    {
+        if (this->shape_[i] == 1) continue;
+        if (this->strides_[i] != expectedStride)
+        {
+            return false;
+        }
+        expectedStride *= this->shape_[i];
+    }
     return true;
+}
+
+
+Tensor::Tensor(shared_ptr<Storage> storage, vector<int64_t> shape, vector<int64_t> strides, int64_t offset, DataType dtype)
+{
+    validateShape(shape);
+    computeNumel(shape);
+
+    if (shape.size() != strides.size())
+    {
+        throw invalid_argument("Tensor shape and stride vectors must be of same size");
+    }
+
+    if (storage == nullptr)
+    {
+        throw invalid_argument("Cannot create new view of Tensor with null storage");
+    }
+
+    // Check that this new Tensor won't read out of bounds
+    int64_t maxIndex = offset;
+    for (int i = 0; i < int(shape.size()); i++)
+    {
+        maxIndex += (shape[i] - 1) * strides[i];
+    }
+    if ((maxIndex + 1) * dataSize(dtype) > storage->numBytes())
+    {
+        throw invalid_argument("New Tensor would access out of bounds memory");
+    }
+
+    // Move the copied vector shape
+    this->shape_ = move(shape);
+    this->strides_ = move(strides);
+    this->storage_ = move(storage);
+    this->dtype_ = dtype;
+    this->offset_ = offset;
+}
+
+
+void Tensor::validateShape(const vector<int64_t>& shape)
+{
+    // First check that all shape values are positive
+    bool shape_invalid = any_of(shape.begin(), shape.end(), [](int64_t n) {
+        return n <= 0;
+    });
+    if (shape_invalid)
+    {
+        throw invalid_argument("Tensor shape values must be positive.");
+    }
+}
+
+void Tensor::computeNumel(const vector<int64_t>& shape)
+{
+    // If no shape, then assume this represents a scaler
+    this->numel_ = 1;
+    for (int i = 0; i < int(shape.size()); i++)
+    {
+        this->numel_ *= shape[i];
+    }
 }

@@ -37,6 +37,16 @@ class Tensor
         Tensor toDevice() const;
 
         /**
+         * @brief Returns a new Tensor that is the transpose of the current tensor in two dimensions
+         * 
+         * @param dim0 The first dimension to swap
+         * @param dim1 The second dimension to swap
+         * 
+         * @return Tensor 
+         */
+        Tensor transpose(int64_t dim0, int64_t dim1) const;
+
+        /**
          * @brief Returns the Storage object for the data contained in the tensor
          * 
          * @return const shared_ptr<Storage>& 
@@ -77,9 +87,33 @@ class Tensor
          * @return true if contiguous
          * @return false if not contiguous
          */
-        bool is_contiguous() const;
+        bool isContiguous() const;
 
     private:
+        /**
+         * @brief Construct a new Tensor object, assumed to be on the same device as the calling Tensor
+         * 
+         * @param storage Storage pointer
+         * @param shape Tensor shape
+         * @param strides Tensor strides
+         * @param dtype Data type in tensor
+         */
+        Tensor(shared_ptr<Storage> storage, vector<int64_t> shape, vector<int64_t> strides, int64_t offset, DataType dtype);
+
+        /**
+         * @brief Throws an exception if the shape parameter is invalid
+         * 
+         * @param shape 
+         */
+        static void validateShape(const vector<int64_t>& shape);
+
+        /**
+         * @brief Computes the number of elements in the Tensor
+         * 
+         * @param shape 
+         */
+        void computeNumel(const vector<int64_t>& shape);
+
         shared_ptr<Storage> storage_;
         int64_t offset_;
         int64_t numel_;
