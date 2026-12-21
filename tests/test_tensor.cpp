@@ -233,3 +233,31 @@ TEST(TensorTranspose, TranposeSameDim)
     EXPECT_EQ(matTen.storage(), newMatTen.storage());
     EXPECT_TRUE(newMatTen.isContiguous());
 }
+
+// Tests that a transpose is no longer continuous, but can be made contiguous
+TEST(TensorContiguous, TestContiguousCheck)
+{
+    Tensor matTen({2, 3}, Device::CPU);
+    Tensor matTranspose = matTen.transpose(0, 1);
+    EXPECT_FALSE(matTranspose.isContiguous());
+    matTranspose = matTranspose.toContiguous();
+    EXPECT_TRUE(matTranspose.isContiguous());
+}
+
+// Tests that the data is now in its new expected order in memory
+TEST(TensorContiguous, TestContiguousOrder)
+{
+    Tensor matTen({2, 3}, Device::CPU);
+    vector<float> cpuVec = {1, 2, 3, 4, 5, 6};
+    vector<float> expTransOrder = {1, 4, 2, 5, 3, 6};
+    size_t nBytes = 24;
+    matTen.storage()->copyFromHost(cpuVec.data(), nBytes);
+    
+    Tensor matTranspose = matTen.transpose(0, 1);
+    matTranspose = matTranspose.toContiguous();
+    vector<float> transOrder(6); 
+    matTranspose.storage()->copyToHost(transOrder.data(), nBytes);
+    EXPECT_EQ(transOrder, expTransOrder);
+    EXPECT_NE(matTen.storage(), matTranspose.storage());
+
+}

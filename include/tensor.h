@@ -82,6 +82,13 @@ class Tensor
         const vector<int64_t>& strides() const;
 
         /**
+         * @brief Returns the data type of data in the tensor
+         * 
+         * @return DataType 
+         */
+        DataType dType() const;
+
+        /**
          * @brief Determines if the tensor is contiguous
          * 
          * @return true if contiguous

@@ -3,6 +3,7 @@
 #include <stdexcept>
 #include <memory>
 #include <utility>
+#include <cstring>
 #include "tensor.h"
 
 using std::vector;
@@ -13,6 +14,7 @@ using std::logic_error;
 using std::make_shared;
 using std::to_string;
 using std::swap;
+using std::memcpy;
 
 Tensor::Tensor(vector<int64_t> shape, Device dev, DataType dtype)
 {
@@ -77,10 +79,6 @@ Tensor Tensor::toHost() const
 
 Tensor Tensor::toDevice() const
 {
-    if (!this->isContiguous())
-    {
-        throw logic_error("Non-contiguous tensors not implemented");
-    }
     // If this tensor is already on the device (the GPU), then just return this tensor
     if (this->storage_->device() == Device::GPU)
     {
@@ -88,14 +86,17 @@ Tensor Tensor::toDevice() const
     }
     else if (this->storage_->device() == Device::CPU)
     {
-        // Create a new tensor on the GPU
-        Tensor devTensor(this->shape_, Device::GPU, this->dtype_);
+        // Make contiguous i fnecessary
+        const Tensor src = this->toContiguous();
+        
+        // Get a device copy of this tensors data
+        Tensor devTensor(src.shape(), Device::GPU, src.dType());
 
-        size_t nBytes = this->numel_ * dataSize(this->dtype_);
-        size_t byteOffset = this->offset_ * dataSize(this->dtype_);
+        size_t nBytes = src.numel() * dataSize(src.dType());
+        size_t byteOffset = src.offset() * dataSize(src.dType());
 
         // Copy the data from this tensor to the new GPU tensor
-        devTensor.storage_->copyFromHost(static_cast<const char*>(this->storage_->data()) + byteOffset, nBytes);
+        devTensor.storage_->copyFromHost(static_cast<const char*>(src.storage()->data()) + byteOffset, nBytes);
         return devTensor;
     }
     else
@@ -159,6 +160,11 @@ const vector<int64_t>& Tensor::strides() const
     return this->strides_;
 }
 
+DataType Tensor::dType() const
+{
+    return this->dtype_;
+}
+
 bool Tensor::isContiguous() const
 {
     // A scalar will by default be contiguous
@@ -191,23 +197,37 @@ Tensor Tensor::toContiguous() const
     // If not contiguous, create a copy of it, but copy the data over to a new tensor
     // The copy tensor will be filled in a contiguous order
     else
-    {
-        int64_t nDim = this->shape_.size();
+    { 
+        if (this->storage_->device() == Device::GPU)
+        {
+            throw logic_error("Not implemented for GPU yet.");
+        }
+        // New contiguous tensor
         Tensor contTensor(this->shape_, this->storage_->device(), this->dtype_);
+        
+        // dst and src pointers for copying data
+        char* dst = static_cast<char*>(contTensor.storage()->data());
+        const char* src = static_cast<const char*>(this->storage_->data());
+        
+        const int64_t nDim = int64_t(this->shape_.size());
+        const size_t elemSize = dataSize(this->dtype_);
+
         // Now fill with data
         for (int64_t elem = 0; elem < this->numel_; elem++)
         {
             // Get all of the indices for each dimension for the current element
             int64_t curElem = elem;
-            vector<int64_t> indices(nDim);
-            for (int d = 0; d < nDim; d++)
+            int64_t srcIndex = this->offset_;
+            for (int64_t d = nDim - 1; d >= 0; d--)
             {
-                indices[d] = curElem % this->shape_[d];
+                srcIndex += (curElem % this->shape_[d]) * this->strides_[d];
                 curElem /= this->shape_[d];
             }
-            // Now set contTensor.storage()->data()[elem]
-            // to this->storage_->data()[index computed from indices vector]
+            // Now copy the data over
+            memcpy(dst + (elem * elemSize), src + (srcIndex * elemSize), elemSize);
+            
         }
+        return contTensor;
     }
 }
 
