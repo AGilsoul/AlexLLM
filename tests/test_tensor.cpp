@@ -235,7 +235,7 @@ TEST(TensorTranspose, TranposeSameDim)
 }
 
 // Tests that a transpose is no longer continuous, but can be made contiguous
-TEST(TensorContiguous, TestContiguousCheck)
+TEST(TensorContiguous, TestCPUContiguousCheck)
 {
     Tensor matTen({2, 3}, Device::CPU);
     Tensor matTranspose = matTen.transpose(0, 1);
@@ -245,7 +245,7 @@ TEST(TensorContiguous, TestContiguousCheck)
 }
 
 // Tests that the data is now in its new expected order in memory
-TEST(TensorContiguous, TestContiguousOrder)
+TEST(TensorContiguous, TestCPUContiguousOrder)
 {
     Tensor matTen({2, 3}, Device::CPU);
     vector<float> cpuVec = {1, 2, 3, 4, 5, 6};
@@ -259,5 +259,71 @@ TEST(TensorContiguous, TestContiguousOrder)
     matTranspose.storage()->copyToHost(transOrder.data(), nBytes);
     EXPECT_EQ(transOrder, expTransOrder);
     EXPECT_NE(matTen.storage(), matTranspose.storage());
+}
 
+// Tests that a transpose is no longer continuous, but can be made contiguous
+TEST(TensorContiguous, TestGPUContiguousCheck)
+{
+    Tensor matTen({2, 3}, Device::GPU);
+    Tensor matTranspose = matTen.transpose(0, 1);
+    EXPECT_FALSE(matTranspose.isContiguous());
+    matTranspose = matTranspose.toContiguous();
+    EXPECT_TRUE(matTranspose.isContiguous());
+}
+
+// Tests that the data is now in its new expected order in memory
+TEST(TensorContiguous, TestGPUContiguousOrder)
+{
+    Tensor matTen({2, 3}, Device::GPU);
+    vector<float> gpuVec = {1, 2, 3, 4, 5, 6};
+    vector<float> expTransOrder = {1, 4, 2, 5, 3, 6};
+    size_t nBytes = 24;
+    matTen.storage()->copyFromHost(gpuVec.data(), nBytes);
+    
+    Tensor matTranspose = matTen.transpose(0, 1);
+    matTranspose = matTranspose.toContiguous();
+    vector<float> transOrder(6); 
+    matTranspose.storage()->copyToHost(transOrder.data(), nBytes);
+    EXPECT_EQ(transOrder, expTransOrder);
+    EXPECT_NE(matTen.storage(), matTranspose.storage());
+}
+
+// Tests that a CPU tensor can be copied on GPU, transposed, and copied to the host
+TEST(TensorToHost, TranposeToDeviceToHost)
+{
+    Tensor cpuMatTen({2, 3}, Device::CPU);
+    vector<float> cpuVec = {1, 2, 3, 4, 5, 6};
+    vector<float> expTransOrder = {1, 4, 2, 5, 3, 6};
+    size_t nBytes = 24;
+    cpuMatTen.storage()->copyFromHost(cpuVec.data(), nBytes);
+
+    Tensor gpuMatTen = cpuMatTen.toDevice();
+    
+    Tensor gpuMatTranspose = gpuMatTen.transpose(0, 1);
+    Tensor cpuMatTranspose = gpuMatTranspose.toHost();
+
+    vector<float> transOrder(6); 
+    cpuMatTranspose.storage()->copyToHost(transOrder.data(), nBytes);
+    EXPECT_EQ(transOrder, expTransOrder);
+    EXPECT_NE(cpuMatTranspose.storage(), cpuMatTen.storage());
+}
+
+// Tests that a GPU tensor can be copied on CPU, transposed, and copied to the device
+TEST(TensorToHost, TranposeToHostToDevice)
+{
+    Tensor gpuMatTen({2, 3}, Device::GPU);
+    vector<float> cpuVec = {1, 2, 3, 4, 5, 6};
+    vector<float> expTransOrder = {1, 4, 2, 5, 3, 6};
+    size_t nBytes = 24;
+    gpuMatTen.storage()->copyFromHost(cpuVec.data(), nBytes);
+
+    Tensor cpuMatTen = gpuMatTen.toHost();
+    
+    Tensor cpuMatTranspose = cpuMatTen.transpose(0, 1);
+    Tensor gpuMatTranspose = cpuMatTranspose.toDevice();
+
+    vector<float> transOrder(6); 
+    gpuMatTranspose.storage()->copyToHost(transOrder.data(), nBytes);
+    EXPECT_EQ(transOrder, expTransOrder);
+    EXPECT_NE(gpuMatTranspose.storage(), gpuMatTen.storage());
 }

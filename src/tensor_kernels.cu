@@ -1,8 +1,8 @@
 #include <stdexcept>
 #include "cuda_util.h"
+#include "tensor_kernels.h"
 
 using std::invalid_argument;
-
 
 /**
  * @brief Copies elements on the GPU over in a contiguous order
@@ -30,13 +30,6 @@ __global__ void gpuToContiguous_kernel(const T* src, T* dst, TensorStruct tenStr
     dst[k] = src[srcIndex];
 }
 
-/**
- * @brief Converts a tensor on the GPU to one with contiguous memory
- * 
- * @param src Source tensor storage
- * @param dst Destination tensor storage
- * @param tenStruct Struct describing the structure of the source tensor
- */
 void gpuToContiguous(const void* src, void* dst, TensorStruct tenStruct)
 {
     if (tenStruct.numel == 0)
@@ -44,8 +37,8 @@ void gpuToContiguous(const void* src, void* dst, TensorStruct tenStruct)
         return;
     }
     int blockSize = 256;
-    int numBlocks = int((tenStruct.numel + blockSize - 1)) / blockSize;
-    switch (tenStruct.dataSize)
+    int numBlocks = int((tenStruct.numel) + blockSize - 1) / blockSize;
+    switch (tenStruct.elemSize)
     {
         case 1: 
             gpuToContiguous_kernel<uint8_t><<<numBlocks, blockSize>>>(static_cast<const uint8_t*>(src), static_cast<uint8_t*>(dst), tenStruct);

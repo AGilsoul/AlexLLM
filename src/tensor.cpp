@@ -5,6 +5,7 @@
 #include <utility>
 #include <cstring>
 #include "tensor.h"
+#include "tensor_kernels.h"
 
 using std::vector;
 using std::any_of;
@@ -50,10 +51,6 @@ Tensor::Tensor(vector<int64_t> shape, Device dev, DataType dtype)
 
 Tensor Tensor::toHost() const
 {
-    if (!this->isContiguous())
-    {
-        throw logic_error("Non-contiguous tensors not implemented");
-    }
     // If this tensor is already on the host (the CPU), then just return this tensor
     if (this->storage_->device() == Device::CPU)
     {
@@ -61,14 +58,17 @@ Tensor Tensor::toHost() const
     }
     else if (this->storage_->device() == Device::GPU)
     {
-        // Create a new tensor on the CPU
-        Tensor hostTensor(this->shape_, Device::CPU, this->dtype_);
+        // Make contiguous if necessary
+        const Tensor src = this->toContiguous();
 
-        size_t nBytes = this->numel_ * dataSize(this->dtype_);
-        size_t byteOffset = this->offset_ * dataSize(this->dtype_);
+        // Create a new tensor on the CPU
+        Tensor hostTensor(src.shape(), Device::CPU, src.dType());
+
+        size_t nBytes = src.numel() * dataSize(src.dType());
+        size_t byteOffset = src.offset() * dataSize(src.dType());
 
         // Copy the data from this tensor to the new CPU tensor
-        this->storage_->copyToHost(hostTensor.storage_->data(), nBytes, byteOffset);
+        src.storage()->copyToHost(hostTensor.storage_->data(), nBytes, byteOffset);
         return hostTensor;
     }
     else
@@ -86,7 +86,7 @@ Tensor Tensor::toDevice() const
     }
     else if (this->storage_->device() == Device::CPU)
     {
-        // Make contiguous i fnecessary
+        // Make contiguous if necessary
         const Tensor src = this->toContiguous();
         
         // Get a device copy of this tensors data
@@ -198,36 +198,53 @@ Tensor Tensor::toContiguous() const
     // The copy tensor will be filled in a contiguous order
     else
     { 
-        if (this->storage_->device() == Device::GPU)
-        {
-            throw logic_error("Not implemented for GPU yet.");
-        }
         // New contiguous tensor
         Tensor contTensor(this->shape_, this->storage_->device(), this->dtype_);
         
-        // dst and src pointers for copying data
-        char* dst = static_cast<char*>(contTensor.storage()->data());
-        const char* src = static_cast<const char*>(this->storage_->data());
-        
-        const int64_t nDim = int64_t(this->shape_.size());
-        const size_t elemSize = dataSize(this->dtype_);
-
-        // Now fill with data
-        for (int64_t elem = 0; elem < this->numel_; elem++)
+        if (this->storage_->device() == Device::GPU)
         {
-            // Get all of the indices for each dimension for the current element
-            int64_t curElem = elem;
-            int64_t srcIndex = this->offset_;
-            for (int64_t d = nDim - 1; d >= 0; d--)
+            // Make the TensorStruct
+            TensorStruct tenStruct{};
+            if (this->shape_.size() > MAX_DIMS)
             {
-                srcIndex += (curElem % this->shape_[d]) * this->strides_[d];
-                curElem /= this->shape_[d];
+                throw invalid_argument(string("Cannot create a TensorStruct with more than ") +  to_string(MAX_DIMS) + string(" dimensions"));
             }
-            // Now copy the data over
-            memcpy(dst + (elem * elemSize), src + (srcIndex * elemSize), elemSize);
+            copy(this->shape_.begin(), this->shape_.end(), tenStruct.shape);
+            copy(this->strides_.begin(), this->strides_.end(), tenStruct.strides);
+            tenStruct.offset = this->offset_;
+            tenStruct.numel = this->numel_;
+            tenStruct.nDim = int(this->shape_.size());
+            tenStruct.elemSize = dataSize(this->dtype_);
+           
+            // Now make it contiguous using the kernel call
+            gpuToContiguous(this->storage_->data(), contTensor.storage()->data(), tenStruct);
+        }
+        else
+        {
+            // dst and src pointers for copying data
+            char* dst = static_cast<char*>(contTensor.storage()->data());
+            const char* src = static_cast<const char*>(this->storage_->data());
             
+            const int64_t nDim = int64_t(this->shape_.size());
+            const size_t elemSize = dataSize(this->dtype_);
+
+            // Now fill with data
+            for (int64_t elem = 0; elem < this->numel_; elem++)
+            {
+                // Get all of the indices for each dimension for the current element
+                int64_t curElem = elem;
+                int64_t srcIndex = this->offset_;
+                for (int64_t d = nDim - 1; d >= 0; d--)
+                {
+                    srcIndex += (curElem % this->shape_[d]) * this->strides_[d];
+                    curElem /= this->shape_[d];
+                }
+                // Now copy the data over
+                memcpy(dst + (elem * elemSize), src + (srcIndex * elemSize), elemSize);
+            }
         }
         return contTensor;
+        
     }
 }
 

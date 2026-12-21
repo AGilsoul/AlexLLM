@@ -13,6 +13,7 @@ using std::runtime_error;
 using std::logic_error;
 using std::invalid_argument;
 using std::to_string;
+using std::string;
 
 Storage::Storage(size_t nBytes, Device dev): nBytes_(nBytes), dev_(dev)
 {
