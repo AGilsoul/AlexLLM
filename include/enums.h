@@ -19,7 +19,7 @@ constexpr size_t dataSize(DataType dType)
     throw std::invalid_argument("Unknown DataType");
 }
 
-constexpr std::string dTypeToString(DataType dType)
+constexpr const char* dTypeToString(DataType dType)
 {
     switch (dType)
     {

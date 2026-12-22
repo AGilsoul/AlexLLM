@@ -4,6 +4,7 @@
 #include <string>
 #include <memory>
 #include <storage.h>
+#include "tensor_kernels.h"
 
 using std::vector;
 using std::string;
@@ -129,6 +130,14 @@ class Tensor
          * @return float 
          */
         float atIdx(const vector<int64_t>& tensorIdx) const;
+
+
+        /**
+         * @brief Makes a TensorStruct from the Tensor
+         * 
+         * @return TensorStruct 
+         */
+        TensorStruct makeTensorStruct() const;
 
     private:
         /**

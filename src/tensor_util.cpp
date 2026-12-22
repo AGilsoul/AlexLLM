@@ -5,11 +5,14 @@
 #include "tensor_util.h"
 #include "tensor.h"
 #include "enums.h"
+#include "tensor_kernels.h"
 
 using std::string;
 using std::max;
 using std::invalid_argument;
 using std::vector;
+using std::to_string;
+using std::copy;
 
 
 // HELPERS
@@ -53,7 +56,6 @@ static void elemWiseOp(T* dst, const T* srcA, const T* srcB, const vector<int64_
         dst[k] = op(valA, valB);
     }
 }
-
 
 // Actual callable functions
 
@@ -124,20 +126,18 @@ Tensor addTensors(const Tensor& A, const Tensor& B)
     {
         throw invalid_argument(string("Cannot add two tensors of type ") + dTypeToString(A.dType()) + " and " + dTypeToString(B.dType()));
     }
+    
+    // First broadcast if necessary
+    vector<int64_t> broadShape = broadcastShape(A.shape(), B.shape());
+    Tensor addA = A.expand(broadShape);
+    Tensor addB = B.expand(broadShape);
+    // Now should have the same shape, just need to add!
+    Tensor sumTensor(broadShape, addA.storage()->device(), addA.dType());
+    int nDim = int(broadShape.size());
+    int64_t numel = addA.numel();
 
-    if (A.storage()->device() == Device::CPU)
+    if (sumTensor.storage()->device() == Device::CPU)
     {
-        // First broadcast if necessary
-        vector<int64_t> broadShape = broadcastShape(A.shape(), B.shape());
-        Tensor addA = A.expand(broadShape);
-        Tensor addB = B.expand(broadShape);
-
-        // Now should have the same shape, just need to add!
-        Tensor sumTensor(broadShape, Device::CPU, A.dType());
-        
-        int nDim = int(broadShape.size());
-        int64_t numel = addA.numel();
-
         switch(sumTensor.dType())
         {
             case DataType::Float32:
@@ -171,12 +171,22 @@ Tensor addTensors(const Tensor& A, const Tensor& B)
                 );
                 break;
         }
-        return sumTensor;
     }
     else
     {
-        throw invalid_argument("not implemented!");
+        // Make the TensorStructs
+        TensorStruct tenSum = sumTensor.makeTensorStruct();
+        TensorStruct tenA = addA.makeTensorStruct();
+        TensorStruct tenB = addB.makeTensorStruct();
+        gpuTensorAdd(
+            sumTensor.storage()->data(), 
+            addA.storage()->data(),
+            addB.storage()->data(),
+            tenSum,
+            tenA,
+            tenB
+        );
     }
-    
+    return sumTensor;
 }
 

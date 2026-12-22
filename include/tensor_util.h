@@ -4,13 +4,14 @@
 #include <vector>
 #include "enums.h"
 #include "tensor.h"
+#include "tensor_kernels.h"
 
 
 /**
  * @brief Computes the shape necessary to broadcast A and B
  * 
- * @param shapeA 
- * @param shapeB 
+ * @param shapeA Shape vector A
+ * @param shapeB Shape vector B
  * @return vector<int64_t> 
  */
 std::vector<int64_t> broadcastShape(const vector<int64_t>& shapeA, const vector<int64_t>& shapeB);
@@ -18,8 +19,8 @@ std::vector<int64_t> broadcastShape(const vector<int64_t>& shapeA, const vector<
 /**
  * @brief Computes the result of A + B
  * 
- * @param A 
- * @param B 
+ * @param A Tensor A to add
+ * @param B Tensor B to add
  * @return Tensor 
  */
 Tensor addTensors(const Tensor& A, const Tensor& B);

@@ -205,20 +205,10 @@ Tensor Tensor::toContiguous() const
         if (this->storage_->device() == Device::GPU)
         {
             // Make the TensorStruct
-            TensorStruct tenStruct{};
-            if (this->shape_.size() > MAX_DIMS)
-            {
-                throw invalid_argument(string("Cannot create a TensorStruct with more than ") +  to_string(MAX_DIMS) + string(" dimensions"));
-            }
-            copy(this->shape_.begin(), this->shape_.end(), tenStruct.shape);
-            copy(this->strides_.begin(), this->strides_.end(), tenStruct.strides);
-            tenStruct.offset = this->offset_;
-            tenStruct.numel = this->numel_;
-            tenStruct.nDim = int(this->shape_.size());
-            tenStruct.elemSize = dataSize(this->dtype_);
+            TensorStruct tenStruct = this->makeTensorStruct();
            
             // Now make it contiguous using the kernel call
-            gpuToContiguous(this->storage_->data(), contTensor.storage()->data(), tenStruct);
+            gpuToContiguous(contTensor.storage()->data(), this->storage_->data(), tenStruct);
         }
         else
         {
@@ -335,6 +325,23 @@ float Tensor::atIdx(const vector<int64_t>& tensorIdx) const
     return static_cast<const float*>(this->storage_->data())[storageIdx(tensorIdx)];
 }
 
+TensorStruct Tensor::makeTensorStruct() const
+{
+    // Make the TensorStruct
+    TensorStruct tenStruct{};
+    if (this->shape_.size() > MAX_DIMS)
+    {
+        throw invalid_argument(string("Cannot create a TensorStruct with more than ") +  to_string(MAX_DIMS) + string(" dimensions"));
+    }
+    copy(this->shape_.begin(), this->shape_.end(), tenStruct.shape);
+    copy(this->strides_.begin(), this->strides_.end(), tenStruct.strides);
+    tenStruct.offset = this->offset_;
+    tenStruct.numel = this->numel_;
+    tenStruct.nDim = int(this->shape_.size());
+    tenStruct.elemSize = dataSize(this->dtype_);
+    tenStruct.dType = this->dtype_;
+    return tenStruct;
+}
 
 // PRIVATE FUNCTIONS
 
