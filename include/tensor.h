@@ -97,11 +97,18 @@ class Tensor
         bool isContiguous() const;
 
         /**
-         * @brief Creates a copy of this tensor with contiguous data
+         * @brief Creates a copy of this tensor with contiguous data view
          * 
          * @return Tensor 
          */
         Tensor toContiguous() const;
+
+        /**
+         * @brief Extends the tensor to a new shape from broadcasting
+         * 
+         * @param newShape 
+         */
+        void extend(vector<int64_t> newShape);
 
     private:
         /**

@@ -35,6 +35,8 @@ add_library(alexllm_core STATIC
     src/tensor.cpp 
     src/storage.cpp
     src/tensor_kernels.cu
+    src/tensor_util.cpp
+    include/tensor_util.h
 )
 set_target_properties(alexllm_core PROPERTIES POSITION_INDEPENDENT_CODE ON)
 target_include_directories(alexllm_core PUBLIC include)
@@ -63,6 +65,7 @@ enable_testing()
 add_executable(alexllm_tests
   tests/test_storage.cpp
   tests/test_tensor.cpp
+  tests/test_tensor_util.cpp
 )
 target_link_libraries(alexllm_tests PRIVATE alexllm_core GTest::gtest_main)
 

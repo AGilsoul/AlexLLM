@@ -248,6 +248,7 @@ Tensor Tensor::toContiguous() const
     }
 }
 
+// PRIVATE FUNCTIONS
 
 Tensor::Tensor(shared_ptr<Storage> storage, vector<int64_t> shape, vector<int64_t> strides, int64_t offset, DataType dtype)
 {
