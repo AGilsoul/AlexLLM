@@ -6,6 +6,7 @@
 #include <cstring>
 #include "tensor.h"
 #include "tensor_kernels.h"
+#include "cuda_util.h"
 
 using std::vector;
 using std::any_of;
@@ -247,6 +248,93 @@ Tensor Tensor::toContiguous() const
         
     }
 }
+
+
+Tensor Tensor::expand(vector<int64_t> newShape) const
+{
+    int newDim = int(newShape.size());
+    int oldDim = int(this->shape_.size());
+
+    vector<int64_t> newStrides(newDim);
+
+    // Check that we are not extending into less dimensions
+    if (newDim < oldDim) 
+    {    
+        throw invalid_argument(string("New extended shape can't have less dimensions than current shape: ") + to_string(newDim) + " < " + to_string(oldDim));
+    }
+
+    // Now update the strides, and check that the extension works
+    for (int i = 0; i < newDim; i++)
+    {
+        int newIdx = newDim - i - 1;
+        int oldIdx = oldDim - i - 1;
+        int64_t newDimShape = newShape[newIdx];
+        // If we don't have any dimensions this far, set stride to 0
+        if (oldIdx < 0)
+        {
+            newStrides[newIdx] = 0;
+        }
+        else
+        {
+            int64_t oldDimShape = this->shape_[oldIdx];
+            // If dimensions are the same, extension hasn't happened, so keep stride
+            if (newDimShape == oldDimShape)
+            {
+                newStrides[newIdx] = this->strides_[oldIdx];
+            }
+            // If this dimension is 1, then we can extend along this, so set stride to 0
+            else if (oldDimShape == 1)
+            {
+                newStrides[newIdx] = 0;
+            }
+            // In this case the shape can't be extended
+            else
+            {
+                throw invalid_argument(string("Cannot extend shape ") + vectorInt64ToString(this->shape_) + " to shape " + vectorInt64ToString(newShape));
+            }
+        }
+    }  
+
+    // Return the new tensor view
+    return Tensor(this->storage_, move(newShape), move(newStrides), this->offset_, this->dtype_);
+}
+
+
+int64_t Tensor::storageIdx(const vector<int64_t>& tensorIdx) const
+{
+    int nDim = int(this->shape_.size());
+    if (int(tensorIdx.size()) != nDim)
+    {
+        throw invalid_argument("Number of index dimensions do not match dimensions of tensor");
+    }
+
+    int64_t index = this->offset_;
+    for (int d = 0; d < nDim; d++)
+    {
+        if (tensorIdx[d] < 0 || tensorIdx[d] >= this->shape_[d])
+        {
+            throw invalid_argument(string("Dimension ") + to_string(d) + " index " + to_string(tensorIdx[d]) + " out of bounds of " + to_string(this->shape_[d]));
+        }
+        index += tensorIdx[d] * this->strides_[d];
+    }
+
+    return index;
+}
+
+
+float Tensor::atIdx(const vector<int64_t>& tensorIdx) const
+{
+    if (this->storage_->device() == Device::GPU)
+    {
+        throw invalid_argument("Cannot retrieve data from memory on GPU");
+    }
+    if (this->dtype_ != DataType::Float32)
+    {
+        throw logic_error("Tensor.atIdx() only implemented for float tensors");
+    }
+    return static_cast<const float*>(this->storage_->data())[storageIdx(tensorIdx)];
+}
+
 
 // PRIVATE FUNCTIONS
 

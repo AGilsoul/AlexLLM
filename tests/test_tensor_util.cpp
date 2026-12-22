@@ -2,6 +2,7 @@
 #include <stdexcept>
 #include <vector>
 #include <utility>
+#include "tensor.h"
 #include "tensor_util.h"
 
 using std::invalid_argument;
@@ -67,3 +68,116 @@ TEST(BroadcastShape, InvalidBroadcastShapes)
     EXPECT_THROW(broadcastShape(shape3, shape4), invalid_argument);
 }
 
+// Tests that we can do addition of two tensors without broadcasting
+TEST(AddTensors, SimpleAddCPU)
+{
+    // Create the tensors to add
+    Tensor A({2, 3}, Device::CPU);
+    Tensor B({2, 3}, Device::CPU);
+    vector<float> dataA = {1, 2, 3, 4, 5, 6};
+    vector<float> dataB = {7, 8, 9, 10, 11, 12};
+    size_t nBytes = dataA.size() * sizeof(float);
+    A.storage()->copyFromHost(dataA.data(), nBytes);
+    B.storage()->copyFromHost(dataB.data(), nBytes);
+
+    // Get the sum in both directions
+    Tensor C1 = addTensors(A, B);
+    Tensor C2 = addTensors(B, A);
+    vector<float> dataC1(dataA.size());
+    vector<float> dataC2(dataA.size());
+    C1.storage()->copyToHost(dataC1.data(), nBytes);
+    C2.storage()->copyToHost(dataC2.data(), nBytes);
+    vector<float> expected = {8, 10, 12, 14, 16, 18};
+
+    EXPECT_EQ(dataC1, expected);
+    EXPECT_EQ(dataC1, dataC2);
+}
+
+// Tests that we can do addition of two tensors with like when adding a bias
+TEST(AddTensors, AddBiasCPU)
+{
+    // Create the tensors to add
+    Tensor A({4, 3}, Device::CPU);
+    Tensor B({3}, Device::CPU);
+    vector<float> dataA = {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12};
+    vector<float> dataB = {13, 14, 15};
+    size_t nBytesA = dataA.size() * sizeof(float);
+    size_t nBytesB = dataB.size() * sizeof(float);
+    A.storage()->copyFromHost(dataA.data(), nBytesA);
+    B.storage()->copyFromHost(dataB.data(), nBytesB);
+
+    // Get the sum in both directions
+    Tensor C1 = addTensors(A, B);
+    Tensor C2 = addTensors(B, A);
+    vector<float> dataC1(dataA.size());
+    vector<float> dataC2(dataA.size());
+    C1.storage()->copyToHost(dataC1.data(), nBytesA);
+    C2.storage()->copyToHost(dataC2.data(), nBytesA);
+    vector<float> expected = {14, 16, 18, 17, 19, 21, 20, 22, 24, 23, 25, 27};
+
+    EXPECT_EQ(dataC1, expected);
+    EXPECT_EQ(dataC1, dataC2);
+}
+
+// Tests that we can do addition of two tensors broadcasting on both
+TEST(AddTensors, AddBroadcastCPU)
+{
+    // Create the tensors to add
+    Tensor A({4, 1}, Device::CPU);
+    Tensor B({1, 3}, Device::CPU);
+    // This when expanded goes from
+    /*
+    [1],
+    [2],
+    [3],
+    [4]
+    to 
+    [1, 1, 1],
+    [2, 2, 2],
+    [3, 2, 3],
+    [4, 4, 4]
+    */
+    vector<float> dataA = {1, 2, 3, 4};
+    //This when expanded goes from
+    /*
+    [5, 6, 7]
+    to
+    [5, 6, 7],
+    [5, 6, 7],
+    [5, 6, 7],
+    [5, 6, 7]
+    */
+    vector<float> dataB = {5, 6, 7};
+    size_t nBytesA = dataA.size() * sizeof(float);
+    size_t nBytesB = dataB.size() * sizeof(float);
+    A.storage()->copyFromHost(dataA.data(), nBytesA);
+    B.storage()->copyFromHost(dataB.data(), nBytesB);
+
+    // Get the sum in both directions
+    Tensor C1 = addTensors(A, B);
+    Tensor C2 = addTensors(B, A);
+    vector<float> dataC1(dataA.size() * dataB.size());
+    vector<float> dataC2(dataA.size() * dataB.size());
+    C1.storage()->copyToHost(dataC1.data(), nBytesA * nBytesB / sizeof(float));
+    C2.storage()->copyToHost(dataC2.data(), nBytesA * nBytesB / sizeof(float));
+    /*
+    [1, 1, 1],
+    [2, 2, 2],
+    [3, 3, 3],
+    [4, 4, 4]
+    +
+    [5, 6, 7],
+    [5, 6, 7],
+    [5, 6, 7],
+    [5, 6, 7]
+    */
+    vector<float> expected = {
+        6, 7, 8,
+        7, 8, 9,
+        8, 9, 10,
+        9, 10, 11
+    };
+
+    EXPECT_EQ(dataC1, expected);
+    EXPECT_EQ(dataC1, dataC2);
+}

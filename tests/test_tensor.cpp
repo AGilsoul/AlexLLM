@@ -369,3 +369,67 @@ TEST(TensorContiguous, MultiBlockToContiguous)
     EXPECT_EQ(cpuLargeDataCont, gpuLargeData);
 }
 
+// Tests that a tensor gets properly expanded with a new shape
+TEST(TensorExpand, SimpleExpand)
+{
+    // This will have strides = {1}
+    Tensor ten({3}, Device::CPU);
+    // This should have strides = {0, 1}
+    Tensor tenExpand = ten.expand({4, 3});
+    EXPECT_EQ(ten.storage()->data(), tenExpand.storage()->data());
+    EXPECT_EQ(ten.strides(), vector<int64_t>({1}));
+    EXPECT_EQ(tenExpand.strides(), vector<int64_t>({0, 1}));
+}
+
+// Tests that a tensor gets properly expanded with a new shape
+TEST(TensorExpand, ExpandDim)
+{
+    // This will have strides = {1, 1}
+    Tensor ten({4, 1}, Device::CPU);
+    // This should have strides = {1, 0}
+    Tensor tenExpand = ten.expand({4, 3});
+    EXPECT_EQ(ten.storage()->data(), tenExpand.storage()->data());
+    EXPECT_EQ(ten.strides(), vector<int64_t>({1, 1}));
+    EXPECT_EQ(tenExpand.strides(), vector<int64_t>({1, 0}));
+}
+
+// Tests that a tensor gets properly expanded with a new shape
+TEST(TensorExpand, ExpandDimMultiple)
+{
+    // This will have strides = {1}
+    Tensor ten({3}, Device::CPU);
+    // This should have strides = {0, 0, 1}
+    Tensor tenExpand = ten.expand({2, 4, 3});
+    EXPECT_EQ(ten.storage()->data(), tenExpand.storage()->data());
+    EXPECT_EQ(ten.strides(), vector<int64_t>({1}));
+    EXPECT_EQ(tenExpand.strides(), vector<int64_t>({0, 0, 1}));
+}
+
+// Tests that an exception is thrown when invalid expansions are requested
+TEST(TensorExpand, ExpandThrows)
+{
+    // This will have strides = {1}
+    Tensor ten({3}, Device::CPU);
+    EXPECT_THROW(ten.expand({4, 5}), invalid_argument);
+    Tensor ten1({4, 3}, Device::CPU);
+    EXPECT_THROW(ten1.expand({3}), invalid_argument);
+}
+
+// Tests that we get results in the right order after expanding and making contiguous
+TEST(TensorExpand, ExpandToContiguous)
+{
+    // ten stores a row with 3 columns, [1.1, 2.2, 3.3]
+    // Stride will be {1}
+    Tensor ten({3}, Device::CPU);
+    vector<float> data = {1.1, 2.2, 3.3};
+    size_t nBytes = sizeof(float) * data.size();
+    ten.storage()->copyFromHost(data.data(), nBytes);
+    // Now we expand that to two rows with 3 columns
+    // [1.1, 2.2, 3.3], [1.1, 2.2, 3.3]
+    // Stride will be {0, 1}
+    Tensor tenExpand = ten.expand({2, 3}).toContiguous();
+    vector<float> expandContData(6);
+    vector<float> expectedExpanded = {1.1, 2.2, 3.3, 1.1, 2.2, 3.3};
+    tenExpand.storage()->copyToHost(expandContData.data(), nBytes * 2);
+    EXPECT_EQ(expandContData, expectedExpanded);
+}

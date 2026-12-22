@@ -1,26 +1,61 @@
 #include <stdexcept>
 #include <algorithm>
 #include <string>
-#include <sstream>
+#include "cuda_util.h"
 #include "tensor_util.h"
 #include "tensor.h"
+#include "enums.h"
 
 using std::string;
-using std::ostringstream;
 using std::max;
 using std::invalid_argument;
 using std::vector;
 
 
-string vectorInt64ToString(const vector<int64_t>& vec)
+// HELPERS
+
+/**
+ * @brief Performs the loop to get the result of the specified operation on all elements
+ * 
+ * @tparam T 
+ * @tparam Func
+ * @param dst 
+ * @param srcA 
+ * @param srcB 
+ * @param shapes 
+ * @param stridesA 
+ * @param stridesB 
+ * @param offsetA 
+ * @param offsetB 
+ * @param numel 
+ * @param nDim 
+ * @param op Function to perform on the source values
+ */
+template<typename T, typename Func>
+static void elemWiseOp(T* dst, const T* srcA, const T* srcB, const vector<int64_t>& shapes, const vector<int64_t>& stridesA, const vector<int64_t>& stridesB, int64_t offsetA, int64_t offsetB, int64_t numel, int nDim, Func op)
 {
-    ostringstream sstr;
-    for (int i = 0; i < int(vec.size()); i++) {
-        if (i > 0) sstr << ", ";
-        sstr << vec[i];
+    for (int64_t k = 0; k < numel; k++)
+    {
+        // Get all of the indices for each dimension for the current element
+        int64_t curElem = k;
+        int64_t srcIndexA = offsetA;
+        int64_t srcIndexB = offsetB;
+        for (int64_t d = nDim - 1; d >= 0; d--)
+        {
+            srcIndexA += (curElem % shapes[d]) * stridesA[d];
+            srcIndexB += (curElem % shapes[d]) * stridesB[d];
+            curElem /= shapes[d];
+        }
+        // Get the values from each tensor
+        T valA = srcA[srcIndexA];
+        T valB = srcB[srcIndexB];
+        // Save the result of the operation
+        dst[k] = op(valA, valB);
     }
-    return string("[") + sstr.str() + string("]");
 }
+
+
+// Actual callable functions
 
 vector<int64_t> broadcastShape(const vector<int64_t>& shapeA, const vector<int64_t>& shapeB)
 {
@@ -76,13 +111,72 @@ vector<int64_t> broadcastShape(const vector<int64_t>& shapeA, const vector<int64
     return newShape;
 }
 
+
+
 Tensor addTensors(const Tensor& A, const Tensor& B)
 {
     if (A.storage()->device() != B.storage()->device())
     {
         throw invalid_argument("Tensors A and B are not on the same device, cannot add");
     }
-    Tensor cA = A.toContiguous();
-    Tensor cB = B.toContiguous();
+
+    if (A.dType() != B.dType())
+    {
+        throw invalid_argument(string("Cannot add two tensors of type ") + dTypeToString(A.dType()) + " and " + dTypeToString(B.dType()));
+    }
+
+    if (A.storage()->device() == Device::CPU)
+    {
+        // First broadcast if necessary
+        vector<int64_t> broadShape = broadcastShape(A.shape(), B.shape());
+        Tensor addA = A.expand(broadShape);
+        Tensor addB = B.expand(broadShape);
+
+        // Now should have the same shape, just need to add!
+        Tensor sumTensor(broadShape, Device::CPU, A.dType());
+        
+        int nDim = int(broadShape.size());
+        int64_t numel = addA.numel();
+
+        switch(sumTensor.dType())
+        {
+            case DataType::Float32:
+                elemWiseOp<float>(
+                    static_cast<float*>(sumTensor.storage()->data()), 
+                    static_cast<const float*>(addA.storage()->data()), 
+                    static_cast<const float*>(addB.storage()->data()),
+                    broadShape,
+                    addA.strides(),
+                    addB.strides(),
+                    addA.offset(),
+                    addB.offset(),
+                    numel,
+                    nDim,
+                    [](float a, float b) { return a + b; }
+                );
+                break;
+            case DataType::Int32:
+                elemWiseOp<int32_t>(
+                    static_cast<int32_t*>(sumTensor.storage()->data()), 
+                    static_cast<const int32_t*>(addA.storage()->data()), 
+                    static_cast<const int32_t*>(addB.storage()->data()),
+                    broadShape,
+                    addA.strides(),
+                    addB.strides(),
+                    addA.offset(),
+                    addB.offset(),
+                    numel,
+                    nDim,
+                    [](int32_t a, int32_t b) { return a + b; }
+                );
+                break;
+        }
+        return sumTensor;
+    }
+    else
+    {
+        throw invalid_argument("not implemented!");
+    }
     
 }
+

@@ -37,6 +37,7 @@ add_library(alexllm_core STATIC
     src/tensor_kernels.cu
     src/tensor_util.cpp
     include/tensor_util.h
+    src/cuda_util.cpp
 )
 set_target_properties(alexllm_core PROPERTIES POSITION_INDEPENDENT_CODE ON)
 target_include_directories(alexllm_core PUBLIC include)

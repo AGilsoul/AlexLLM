@@ -2,16 +2,9 @@
 
 #include <string>
 #include <vector>
+#include "enums.h"
 #include "tensor.h"
 
-
-/**
- * @brief Converts a vector to a printable string
- * 
- * @param vec
- * @return std::string 
- */
-std::string vectorInt64ToString(const vector<int64_t>& vec);
 
 /**
  * @brief Computes the shape necessary to broadcast A and B

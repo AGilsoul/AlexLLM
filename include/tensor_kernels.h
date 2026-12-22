@@ -24,3 +24,7 @@ struct TensorStruct
  * @param tenStruct Struct describing the structure of the source tensor
  */
 void gpuToContiguous(const void* src, void* dst, TensorStruct tenStruct);
+
+
+
+void gpuTensorAdd();

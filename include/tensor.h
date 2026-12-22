@@ -104,11 +104,31 @@ class Tensor
         Tensor toContiguous() const;
 
         /**
-         * @brief Extends the tensor to a new shape from broadcasting
+         * @brief Returns a new tensor, this tensor expanded for the new shape
          * 
          * @param newShape 
+         * 
+         * @return Tensor
          */
-        void extend(vector<int64_t> newShape);
+        Tensor expand(vector<int64_t> newShape) const;
+
+        /**
+         * @brief Returns the storage index (in elements, not bytes) based on the indices for each dimension
+         * 
+         * @param tensorIdx 
+         * 
+         * @return int64_t 
+         */
+        int64_t storageIdx(const vector<int64_t>& tensorIdx) const;
+        
+        /**
+         * @brief Returns the value in the tensor at the specified index
+         * 
+         * @param tensorIdx 
+         * 
+         * @return float 
+         */
+        float atIdx(const vector<int64_t>& tensorIdx) const;
 
     private:
         /**
