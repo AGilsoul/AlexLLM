@@ -17,6 +17,14 @@ using std::copy;
 
 // HELPERS
 
+static void tensorCompatCheck(const Tensor& A, const Tensor& B)
+{
+    if (A.storage()->device() != B.storage()->device())
+    {
+        throw invalid_argument("Tensors A and B are not on the same device, cannot operate between both");
+    }
+}
+
 template<typename T>
 static void scalarMultTensorCPU(float x, T* dst, const T* src, const vector<int64_t>& shape, const vector<int64_t>& strides, int64_t offset, int64_t numel, int nDim)
 {   
@@ -135,39 +143,22 @@ vector<int64_t> broadcastShape(const vector<int64_t>& shapeA, const vector<int64
 Tensor scalarMultTensor(float x, const Tensor& A)
 {   
     // Now should have the same shape, just need to add!
-    Tensor resTensor(A.shape(), A.storage()->device(), A.dType());
+    Tensor resTensor(A.shape(), A.storage()->device());
     int nDim = int(A.shape().size());
     int64_t numel = A.numel();
 
     if (resTensor.storage()->device() == Device::CPU)
     {
-        switch(resTensor.dType())
-        {
-            case DataType::Float32:
-                scalarMultTensorCPU<float>(
-                    x, 
-                    static_cast<float*>(resTensor.storage()->data()),
-                    static_cast<const float*>(A.storage()->data()), 
-                    A.shape(), 
-                    A.strides(), 
-                    A.offset(), 
-                    numel, 
-                    nDim
-                );
-                break;
-            case DataType::Int32:
-                scalarMultTensorCPU<int32_t>(
-                    x, 
-                    static_cast<int32_t*>(resTensor.storage()->data()),
-                    static_cast<const int32_t*>(A.storage()->data()), 
-                    A.shape(), 
-                    A.strides(), 
-                    A.offset(), 
-                    numel, 
-                    nDim
-                );
-                break;
-        }
+        scalarMultTensorCPU<float>(
+            x, 
+            static_cast<float*>(resTensor.storage()->data()),
+            static_cast<const float*>(A.storage()->data()), 
+            A.shape(), 
+            A.strides(), 
+            A.offset(), 
+            numel, 
+            nDim
+        );
     }
     else
     {
@@ -176,8 +167,8 @@ Tensor scalarMultTensor(float x, const Tensor& A)
         TensorStruct tenA = A.makeTensorStruct();
         gpuScalarMultTensor(
             x,
-            resTensor.storage()->data(), 
-            A.storage()->data(),
+            static_cast<float*>(resTensor.storage()->data()), 
+            static_cast<const float*>(A.storage()->data()),
             tenRes,
             tenA
         );
@@ -187,60 +178,32 @@ Tensor scalarMultTensor(float x, const Tensor& A)
 
 Tensor addTensors(const Tensor& A, const Tensor& B)
 {
-    if (A.storage()->device() != B.storage()->device())
-    {
-        throw invalid_argument("Tensors A and B are not on the same device, cannot add");
-    }
-
-    if (A.dType() != B.dType())
-    {
-        throw invalid_argument(string("Cannot add two tensors of type ") + dTypeToString(A.dType()) + " and " + dTypeToString(B.dType()));
-    }
+    tensorCompatCheck(A, B);
     
     // First broadcast if necessary
     vector<int64_t> broadShape = broadcastShape(A.shape(), B.shape());
     Tensor addA = A.expand(broadShape);
     Tensor addB = B.expand(broadShape);
     // Now should have the same shape, just need to add!
-    Tensor sumTensor(broadShape, addA.storage()->device(), addA.dType());
+    Tensor sumTensor(broadShape, addA.storage()->device());
     int nDim = int(broadShape.size());
     int64_t numel = addA.numel();
 
     if (sumTensor.storage()->device() == Device::CPU)
     {
-        switch(sumTensor.dType())
-        {
-            case DataType::Float32:
-                elemWiseOp<float>(
-                    static_cast<float*>(sumTensor.storage()->data()), 
-                    static_cast<const float*>(addA.storage()->data()), 
-                    static_cast<const float*>(addB.storage()->data()),
-                    broadShape,
-                    addA.strides(),
-                    addB.strides(),
-                    addA.offset(),
-                    addB.offset(),
-                    numel,
-                    nDim,
-                    [](float a, float b) { return a + b; }
-                );
-                break;
-            case DataType::Int32:
-                elemWiseOp<int32_t>(
-                    static_cast<int32_t*>(sumTensor.storage()->data()), 
-                    static_cast<const int32_t*>(addA.storage()->data()), 
-                    static_cast<const int32_t*>(addB.storage()->data()),
-                    broadShape,
-                    addA.strides(),
-                    addB.strides(),
-                    addA.offset(),
-                    addB.offset(),
-                    numel,
-                    nDim,
-                    [](int32_t a, int32_t b) { return a + b; }
-                );
-                break;
-        }
+        elemWiseOp<float>(
+            static_cast<float*>(sumTensor.storage()->data()), 
+            static_cast<const float*>(addA.storage()->data()), 
+            static_cast<const float*>(addB.storage()->data()),
+            broadShape,
+            addA.strides(),
+            addB.strides(),
+            addA.offset(),
+            addB.offset(),
+            numel,
+            nDim,
+            [](float a, float b) { return a + b; }
+        );
     }
     else
     {
@@ -249,9 +212,9 @@ Tensor addTensors(const Tensor& A, const Tensor& B)
         TensorStruct tenA = addA.makeTensorStruct();
         TensorStruct tenB = addB.makeTensorStruct();
         gpuTensorElemwiseOp(
-            sumTensor.storage()->data(), 
-            addA.storage()->data(),
-            addB.storage()->data(),
+            static_cast<float*>(sumTensor.storage()->data()), 
+            static_cast<const float*>(addA.storage()->data()),
+            static_cast<const float*>(addB.storage()->data()),
             tenSum,
             tenA,
             tenB,
@@ -263,60 +226,32 @@ Tensor addTensors(const Tensor& A, const Tensor& B)
 
 Tensor subTensors(const Tensor& A, const Tensor& B)
 {
-    if (A.storage()->device() != B.storage()->device())
-    {
-        throw invalid_argument("Tensors A and B are not on the same device, cannot add");
-    }
-
-    if (A.dType() != B.dType())
-    {
-        throw invalid_argument(string("Cannot subtract two tensors of type ") + dTypeToString(A.dType()) + " and " + dTypeToString(B.dType()));
-    }
+    tensorCompatCheck(A, B);
     
     // First broadcast if necessary
     vector<int64_t> broadShape = broadcastShape(A.shape(), B.shape());
     Tensor subA = A.expand(broadShape);
     Tensor subB = B.expand(broadShape);
     // Now should have the same shape, just need to add!
-    Tensor difTensor(broadShape, subA.storage()->device(), subA.dType());
+    Tensor difTensor(broadShape, subA.storage()->device());
     int nDim = int(broadShape.size());
     int64_t numel = subA.numel();
 
     if (difTensor.storage()->device() == Device::CPU)
     {
-        switch(difTensor.dType())
-        {
-            case DataType::Float32:
-                elemWiseOp<float>(
-                    static_cast<float*>(difTensor.storage()->data()), 
-                    static_cast<const float*>(subA.storage()->data()), 
-                    static_cast<const float*>(subB.storage()->data()),
-                    broadShape,
-                    subA.strides(),
-                    subB.strides(),
-                    subA.offset(),
-                    subB.offset(),
-                    numel,
-                    nDim,
-                    [](float a, float b) { return a - b; }
-                );
-                break;
-            case DataType::Int32:
-                elemWiseOp<int32_t>(
-                    static_cast<int32_t*>(difTensor.storage()->data()), 
-                    static_cast<const int32_t*>(subA.storage()->data()), 
-                    static_cast<const int32_t*>(subB.storage()->data()),
-                    broadShape,
-                    subA.strides(),
-                    subB.strides(),
-                    subA.offset(),
-                    subB.offset(),
-                    numel,
-                    nDim,
-                    [](int32_t a, int32_t b) { return a - b; }
-                );
-                break;
-        }
+        elemWiseOp<float>(
+            static_cast<float*>(difTensor.storage()->data()), 
+            static_cast<const float*>(subA.storage()->data()), 
+            static_cast<const float*>(subB.storage()->data()),
+            broadShape,
+            subA.strides(),
+            subB.strides(),
+            subA.offset(),
+            subB.offset(),
+            numel,
+            nDim,
+            [](float a, float b) { return a - b; }
+        );
     }
     else
     {
@@ -325,9 +260,9 @@ Tensor subTensors(const Tensor& A, const Tensor& B)
         TensorStruct tenA = subA.makeTensorStruct();
         TensorStruct tenB = subB.makeTensorStruct();
         gpuTensorElemwiseOp(
-            difTensor.storage()->data(), 
-            subA.storage()->data(),
-            subB.storage()->data(),
+            static_cast<float*>(difTensor.storage()->data()), 
+            static_cast<const float*>(subA.storage()->data()),
+            static_cast<const float*>(subB.storage()->data()),
             tenDif,
             tenA,
             tenB,
@@ -335,4 +270,106 @@ Tensor subTensors(const Tensor& A, const Tensor& B)
         );
     }
     return difTensor;
+}
+
+Tensor matMul(const Tensor& A, const Tensor& B)
+{
+    tensorCompatCheck(A, B);
+
+    vector<int64_t> shapeA = A.shape();
+    vector<int64_t> shapeB = B.shape();
+    int nDimA = int(shapeA.size());
+    int nDimB = int(shapeB.size());
+    if (nDimA < 2 || nDimB < 2)
+    {
+        throw invalid_argument("Multiplication of tensors requires 2 or more dimensions");
+    }
+    // First check that the matrices are compatible for multiplication
+    if (shapeA[nDimA - 1] != shapeB[nDimB - 2])
+    {
+        throw invalid_argument(
+            string("Cannot multiply tensors of shape " + vectorInt64ToString(shapeA) 
+            + " and " + vectorInt64ToString(shapeB) + " inner dimensions must match: "
+            + to_string(shapeA[nDimA - 1]) + " != " + to_string(shapeB[nDimB - 2]))
+        );
+    }
+
+    // Get just the batch dimensions for each tensor, clear last two values
+    vector<int64_t> batchShapeA = shapeA;
+    vector<int64_t> batchShapeB = shapeB;
+    batchShapeA[nDimA - 1] = 1;
+    batchShapeA[nDimA - 2] = 1;
+    batchShapeB[nDimB - 1] = 1;
+    batchShapeB[nDimB - 2] = 1;
+    // Now broadcast to have the same number of batches
+    vector<int64_t> broadShapeA = broadcastShape(batchShapeA, batchShapeB);
+    int nDim = int(broadShapeA.size());
+    vector<int64_t> broadShapeB = broadShapeA;
+    vector<int64_t> shapeC = broadShapeA;
+    // Now put the matrix dimensions back in 
+    broadShapeA[nDim - 1] = shapeA[nDimA - 1];
+    broadShapeA[nDim - 2] = shapeA[nDimA - 2];
+    broadShapeB[nDim - 1] = shapeB[nDimB - 1];
+    broadShapeB[nDim - 2] = shapeB[nDimB - 2];
+    shapeC[nDim - 1] = shapeB[nDimB - 1];
+    shapeC[nDim - 2] = shapeA[nDimA - 2];
+    int64_t innerLen = shapeA[nDimA - 1];
+
+    // Now expand the tensors with the broadcasted tensors
+    Tensor broadA = A.expand(broadShapeA);
+    Tensor broadB = B.expand(broadShapeB);
+    Tensor C(shapeC, A.storage()->device());
+
+    // Determine the number of batches being multiplied
+    int64_t numBatchDims = int64_t(shapeC.size() - 2);
+    int64_t numBatches = 1;
+    for (int d = 0; d < numBatchDims; d++)
+    {
+        numBatches *= shapeC[d];
+    }
+    const float* aMem = static_cast<const float*>(broadA.storage()->data());
+    const float* bMem = static_cast<const float*>(broadB.storage()->data());
+    float* cMem = static_cast<float*>(C.storage()->data());
+    if (C.storage()->device() == Device::CPU)
+    {
+        const vector<int64_t>& aStrides = broadA.strides();
+        const vector<int64_t>& bStrides = broadB.strides();
+        const vector<int64_t>& cStrides = C.strides();
+        // for every batch
+        for (int b = 0; b < numBatches; b++)
+        {
+            int64_t batchIdxA = broadA.tensorIdx(b, 0, numBatchDims);
+            int64_t batchIdxB = broadB.tensorIdx(b, 0, numBatchDims);
+            int64_t batchIdxC = C.tensorIdx(b, 0, numBatchDims);
+            // Multiply the matrices in the current batch of A and B
+            // shapeC[nDim - 2] = shapeA[nDimA - 2]
+            // shapeC[nDim - 1] = shapeB[nDimB - 1] 
+            for (int64_t m = 0; m < shapeC[nDim - 2]; m++)
+            {
+                for (int64_t n = 0; n < shapeC[nDim - 1]; n++)
+                {
+                    // For row m and column n of C
+                    // that is the dot product of row m of A and col n of B
+                    // Both should have length k = innerLen
+                    int64_t cIdx = batchIdxC + m * cStrides[nDim - 2] + n * cStrides[nDim - 1];
+                    float cVal = 0;
+                    for (int64_t k = 0; k < innerLen; k++)
+                    {
+                        // Get the kth value of row m of A and col n of B
+                        cVal +=  aMem[batchIdxA + m * aStrides[nDim - 2] + k * aStrides[nDim - 1]] * bMem[batchIdxB + k * bStrides[nDim - 2] + n * bStrides[nDim - 1]];
+                    } 
+                    cMem[cIdx] = cVal;
+                }
+            }
+        }
+    }
+    else
+    {
+        TensorStruct tenC = C.makeTensorStruct();
+        TensorStruct tenA = broadA.makeTensorStruct();
+        TensorStruct tenB = broadB.makeTensorStruct();
+        gpuMatMul(cMem, aMem, bMem, tenC, tenA, tenB);
+    }
+    return C;
+
 }

@@ -42,3 +42,13 @@ Tensor addTensors(const Tensor& A, const Tensor& B);
  * @return Tensor 
  */
 Tensor subTensors(const Tensor& A, const Tensor& B);
+
+/**
+ * @brief Matrix multiplication of tensors A and B. Assumes the last two dimensions are the matrices, and leading dimensions are batches
+ * 
+ * @param A Tensor A to multiply
+ * @param B Tensor B to multiply
+ * @return Tensor 
+ */
+Tensor matMul(const Tensor& A, const Tensor& B);
+

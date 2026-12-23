@@ -18,7 +18,7 @@ using std::to_string;
 using std::swap;
 using std::memcpy;
 
-Tensor::Tensor(vector<int64_t> shape, Device dev, DataType dtype)
+Tensor::Tensor(vector<int64_t> shape, Device dev)
 {
     validateShape(shape);
     
@@ -42,8 +42,7 @@ Tensor::Tensor(vector<int64_t> shape, Device dev, DataType dtype)
     }
 
     // Allocate memory for tensor
-    this->dtype_ = dtype;
-    size_t nBytes = this->numel_ * dataSize(this->dtype_);
+    size_t nBytes = this->numel_ * sizeof(float);
     this->storage_ = make_shared<Storage>(nBytes, dev);
 
     this->offset_ = 0;
@@ -63,10 +62,10 @@ Tensor Tensor::toHost() const
         const Tensor src = this->toContiguous();
 
         // Create a new tensor on the CPU
-        Tensor hostTensor(src.shape(), Device::CPU, src.dType());
+        Tensor hostTensor(src.shape(), Device::CPU);
 
-        size_t nBytes = src.numel() * dataSize(src.dType());
-        size_t byteOffset = src.offset() * dataSize(src.dType());
+        size_t nBytes = src.numel() * sizeof(float);
+        size_t byteOffset = src.offset() * sizeof(float);
 
         // Copy the data from this tensor to the new CPU tensor
         src.storage()->copyToHost(hostTensor.storage_->data(), nBytes, byteOffset);
@@ -91,10 +90,10 @@ Tensor Tensor::toDevice() const
         const Tensor src = this->toContiguous();
         
         // Get a device copy of this tensors data
-        Tensor devTensor(src.shape(), Device::GPU, src.dType());
+        Tensor devTensor(src.shape(), Device::GPU);
 
-        size_t nBytes = src.numel() * dataSize(src.dType());
-        size_t byteOffset = src.offset() * dataSize(src.dType());
+        size_t nBytes = src.numel() * sizeof(float);
+        size_t byteOffset = src.offset() * sizeof(float);
 
         // Copy the data from this tensor to the new GPU tensor
         devTensor.storage_->copyFromHost(static_cast<const char*>(src.storage()->data()) + byteOffset, nBytes);
@@ -133,7 +132,7 @@ Tensor Tensor::transpose(int64_t dim0, int64_t dim1) const
     swap(tShape[dim0], tShape[dim1]);
     swap(tStrides[dim0], tStrides[dim1]);
 
-    return Tensor(this->storage_, move(tShape), move(tStrides), this->offset_, this->dtype_);
+    return Tensor(this->storage_, move(tShape), move(tStrides), this->offset_);
 }
 
 const shared_ptr<Storage>& Tensor::storage() const
@@ -159,11 +158,6 @@ const vector<int64_t>& Tensor::shape() const
 const vector<int64_t>& Tensor::strides() const
 {
     return this->strides_;
-}
-
-DataType Tensor::dType() const
-{
-    return this->dtype_;
 }
 
 bool Tensor::isContiguous() const
@@ -200,7 +194,7 @@ Tensor Tensor::toContiguous() const
     else
     { 
         // New contiguous tensor
-        Tensor contTensor(this->shape_, this->storage_->device(), this->dtype_);
+        Tensor contTensor(this->shape_, this->storage_->device());
         
         if (this->storage_->device() == Device::GPU)
         {
@@ -208,7 +202,10 @@ Tensor Tensor::toContiguous() const
             TensorStruct tenStruct = this->makeTensorStruct();
            
             // Now make it contiguous using the kernel call
-            gpuToContiguous(contTensor.storage()->data(), this->storage_->data(), tenStruct);
+            gpuToContiguous(
+                static_cast<float*>(contTensor.storage()->data()), 
+                static_cast<const float*>(this->storage_->data()), 
+                tenStruct);
         }
         else
         {
@@ -217,7 +214,7 @@ Tensor Tensor::toContiguous() const
             const char* src = static_cast<const char*>(this->storage_->data());
             
             const int64_t nDim = int64_t(this->shape_.size());
-            const size_t elemSize = dataSize(this->dtype_);
+            const size_t elemSize = sizeof(float);
 
             // Now fill with data
             for (int64_t elem = 0; elem < this->numel_; elem++)
@@ -286,7 +283,7 @@ Tensor Tensor::expand(vector<int64_t> newShape) const
     }  
 
     // Return the new tensor view
-    return Tensor(this->storage_, move(newShape), move(newStrides), this->offset_, this->dtype_);
+    return Tensor(this->storage_, move(newShape), move(newStrides), this->offset_);
 }
 
 
@@ -318,10 +315,6 @@ float Tensor::atIdx(const vector<int64_t>& tensorIdx) const
     {
         throw invalid_argument("Cannot retrieve data from memory on GPU");
     }
-    if (this->dtype_ != DataType::Float32)
-    {
-        throw logic_error("Tensor.atIdx() only implemented for float tensors");
-    }
     return static_cast<const float*>(this->storage_->data())[storageIdx(tensorIdx)];
 }
 
@@ -338,14 +331,51 @@ TensorStruct Tensor::makeTensorStruct() const
     tenStruct.offset = this->offset_;
     tenStruct.numel = this->numel_;
     tenStruct.nDim = int(this->shape_.size());
-    tenStruct.elemSize = dataSize(this->dtype_);
-    tenStruct.dType = this->dtype_;
+    tenStruct.elemSize = sizeof(float);
     return tenStruct;
+}
+
+int64_t Tensor::tensorIdx(int64_t k, int startDim, int endDim, int64_t preOffset) const
+{
+    if (0 <= startDim && startDim <= endDim && endDim <= int(this->shape_.size()))
+    {
+        int64_t srcIndex;
+        if (preOffset < 0)
+        {
+            srcIndex = this->offset_;
+        }
+        else
+        {
+            srcIndex = preOffset;
+        }
+        for (int64_t d = endDim - 1; d >= startDim; d--)
+        {
+            srcIndex += (k % this->shape_[d]) * this->strides_[d];
+            k /= this->shape_[d];
+        }
+        return srcIndex;
+    }
+    else
+    {
+        throw invalid_argument(string("Cannot get tensor index with startDim ") + to_string(startDim) + " and " + to_string(endDim) + " with shape num dimensions " + to_string(this->shape_.size()));
+    }
+}
+
+void Tensor::loadDataToMem(const vector<float>& data)
+{
+    this->storage_->copyFromHost(data.data(), data.size() * sizeof(float));
+}
+
+vector<float> Tensor::loadDataFromMem()
+{
+    vector<float> data(this->numel_);
+    this->storage_->copyToHost(data.data(), this->numel_ * sizeof(float));
+    return data;
 }
 
 // PRIVATE FUNCTIONS
 
-Tensor::Tensor(shared_ptr<Storage> storage, vector<int64_t> shape, vector<int64_t> strides, int64_t offset, DataType dtype)
+Tensor::Tensor(shared_ptr<Storage> storage, vector<int64_t> shape, vector<int64_t> strides, int64_t offset)
 {
     validateShape(shape);
     computeNumel(shape);
@@ -366,7 +396,7 @@ Tensor::Tensor(shared_ptr<Storage> storage, vector<int64_t> shape, vector<int64_
     {
         maxIndex += (shape[i] - 1) * strides[i];
     }
-    if ((maxIndex + 1) * dataSize(dtype) > storage->numBytes())
+    if ((maxIndex + 1) * sizeof(float) > storage->numBytes())
     {
         throw invalid_argument("New Tensor would access out of bounds memory");
     }
@@ -375,7 +405,6 @@ Tensor::Tensor(shared_ptr<Storage> storage, vector<int64_t> shape, vector<int64_
     this->shape_ = move(shape);
     this->strides_ = move(strides);
     this->storage_ = move(storage);
-    this->dtype_ = dtype;
     this->offset_ = offset;
 }
 

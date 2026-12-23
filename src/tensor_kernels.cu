@@ -23,6 +23,25 @@ struct IndexPair
 };
 
 // Helpers
+__device__ int64_t tensorIndexRange(int64_t k, TensorStruct ten, int startDim, int endDim, int preOffset=-1)
+{
+    int64_t srcIndex;
+    if (preOffset < 0)
+    {
+        srcIndex = ten.offset;
+    }
+    else
+    {
+        srcIndex = preOffset;
+    }
+    for (int64_t d = endDim - 1; d >= startDim; d--)
+    {
+        srcIndex += (k % ten.shape[d]) * ten.strides[d];
+        k /= ten.shape[d];
+    }
+    return srcIndex;
+}
+
 /**
  * @brief Gets the strided tensor index for an element
  * 
@@ -65,45 +84,40 @@ __device__ inline IndexPair tensorIndexPair(int64_t k, const TensorStruct& out, 
 /**
  * @brief Copies elements on the GPU over in a contiguous order
  * 
- * @tparam T Data type being stored
- * @param dst Destination memory
+ * @param dstC Destination memory
  * @param src Source memory
  * @param ten TensorStruct
  */
-template <typename T>
-__global__ void gpuToContiguous_kernel(T* dst, const T* src, TensorStruct ten)
+__global__ void gpuToContiguous_kernel(float* dstC, const float* src, TensorStruct ten)
 {
     // Get the element we are copying, convert to int64_t to avoid overflow
     int64_t k = int64_t(blockIdx.x) * blockDim.x + threadIdx.x;
     if (k >= ten.numel) return;
-    dst[k] = src[tensorIndex(k, ten, ten)];
+    dstC[k] = src[tensorIndex(k, ten, ten)];
 }
 
 /**
  * @brief Multiplies elements in a tensor by a float scalar
  * 
- * @tparam T Data type being stored
  * @param x Scalar multiple
- * @param dst Destination memory
+ * @param dstC Destination memory
  * @param src Source memory
  * @param tenC Destination C TensorStruct
  * @param tenA Source A TensorStruct 
  */
-template<typename T>
-__global__ void gpuScalarMultTensor_kernel(float x, T* dst, const T* src, TensorStruct tenC, TensorStruct tenA)
+__global__ void gpuScalarMultTensor_kernel(float x, float* dstC, const float* src, TensorStruct tenC, TensorStruct tenA)
 {
     // Get the element we are copying, convert to int64_t to avoid overflow
     int64_t k = int64_t(blockIdx.x) * blockDim.x + threadIdx.x;
     if (k >= tenC.numel) return;
-    dst[k] = T(x * src[tensorIndex(k, tenC, tenA)]);
+    dstC[k] = float(x * src[tensorIndex(k, tenC, tenA)]);
 }
 
 /**
  * @brief Performs an elementwise function on two source tensors, stores the output in the destination tensor
  * 
- * @tparam T 
  * @tparam Func 
- * @param dst Result tensor
+ * @param dstC Result tensor
  * @param srcA Source tensor A
  * @param srcB Source tensor B
  * @param tenC TensorStruct for the result
@@ -111,8 +125,8 @@ __global__ void gpuScalarMultTensor_kernel(float x, T* dst, const T* src, Tensor
  * @param tenB TensorStruct B
  * @param op Operation to apply between A and B
  */
-template <typename T, typename Func>
-__global__ void gpuTensorElemwiseOp_kernel(T* dst, const T* srcA, const T* srcB, TensorStruct tenC, TensorStruct tenA, TensorStruct tenB, Func op)
+template <typename Func>
+__global__ void gpuTensorElemwiseOp_kernel(float* dstC, const float* srcA, const float* srcB, TensorStruct tenC, TensorStruct tenA, TensorStruct tenB, Func op)
 {
     // Get the element we are copying, convert to int64_t to avoid overflow
     int64_t k = int64_t(blockIdx.x) * blockDim.x + threadIdx.x;
@@ -123,13 +137,58 @@ __global__ void gpuTensorElemwiseOp_kernel(T* dst, const T* srcA, const T* srcB,
     int64_t srcIndexB = idxPair.b;
     
     // Now copy the data over
-    dst[k] = op(srcA[srcIndexA], srcB[srcIndexB]);
+    dstC[k] = op(srcA[srcIndexA], srcB[srcIndexB]);
 }
 
+/**
+ * @brief Performs a matrix multiplication on two tensors
+ * 
+ * @param dstC Destination memory C
+ * @param srcA Source memory A
+ * @param srcB Source memory B
+ * @param tenC TensorStruct for C
+ * @param tenA TensorStruct for A
+ * @param tenB TensorStruct for B
+ */
+__global__ void gpuMatMul_kernel(float* dstC, const float* srcA, const float* srcB, TensorStruct tenC, TensorStruct tenA, TensorStruct tenB)
+{
+    // Get the element we are copying, convert to int64_t to avoid overflow
+    int64_t k = int64_t(blockIdx.x) * blockDim.x + threadIdx.x;
+    if (k >= tenC.numel) return;
+
+    // Get the number of rows in C
+    int64_t numRowsC = tenC.shape[tenC.nDim - 2];
+    int64_t numColsC = tenC.shape[tenC.nDim - 1];
+
+    // Get the current column, row, and batch of element index k
+    int64_t n = k % numColsC;
+    int64_t m = (k / numColsC) % numRowsC;
+    int64_t b = k / (numRowsC * numColsC);
+
+    // Get the length of the vectors we are getting the dot product of
+    int64_t innerLen = tenA.shape[tenA.nDim - 1];
+
+    // Get the current batch indices
+    int64_t batchIdxA = tensorIndexRange(b, tenA, 0, tenA.nDim - 2);
+    int64_t batchIdxB = tensorIndexRange(b, tenB, 0, tenB.nDim - 2);
+    int64_t batchIdxC = tensorIndexRange(b, tenC, 0, tenC.nDim - 2);
+
+    // For row m and column n of C
+    // that is the dot product of row m of A and col n of B
+    // Both should have length innerLen
+    int64_t cIdx = batchIdxC + m * tenC.strides[tenC.nDim - 2] + n * tenC.strides[tenC.nDim - 1];
+    float cVal = 0;
+    for (int64_t i = 0; i < innerLen; i++)
+    {
+        // Get the kth value of row m of A and col n of B
+        cVal +=  srcA[batchIdxA + m * tenA.strides[tenA.nDim - 2] + i * tenA.strides[tenA.nDim - 1]] * srcB[batchIdxB + i * tenB.strides[tenB.nDim - 2] + n * tenB.strides[tenB.nDim - 1]];
+    } 
+    dstC[cIdx] = cVal;
+}
 
 // Callable functions
 
-void gpuToContiguous(void* dst, const void* src, TensorStruct ten)
+void gpuToContiguous(float* dstC, const float* src, TensorStruct ten)
 {
     if (ten.numel == 0)
     {
@@ -137,27 +196,11 @@ void gpuToContiguous(void* dst, const void* src, TensorStruct ten)
     }
     int blockSize = 256;
     int numBlocks = (int(ten.numel) + blockSize - 1) / blockSize;
-    switch (ten.elemSize)
-    {
-        case 1: 
-            gpuToContiguous_kernel<int8_t><<<numBlocks, blockSize>>>(static_cast<int8_t*>(dst), static_cast<const int8_t*>(src), ten);
-            break;
-        case 2: 
-            gpuToContiguous_kernel<int16_t><<<numBlocks, blockSize>>>(static_cast<int16_t*>(dst), static_cast<const int16_t*>(src), ten);
-            break;
-        case 4: 
-            gpuToContiguous_kernel<int32_t><<<numBlocks, blockSize>>>(static_cast<int32_t*>(dst), static_cast<const int32_t*>(src), ten);
-            break;
-        case 8: 
-            gpuToContiguous_kernel<int64_t><<<numBlocks, blockSize>>>(static_cast<int64_t*>(dst), static_cast<const int64_t*>(src), ten);
-            break;
-        default:
-            throw invalid_argument("Unsupported data size");
-    }
+    gpuToContiguous_kernel<<<numBlocks, blockSize>>>(dstC, src, ten);
     cudaFuncStatus(cudaGetLastError(), "Tensor gpuToContiguous");
 }
 
-void gpuScalarMultTensor(float x, void* dst, void* src, TensorStruct tenC, TensorStruct tenA)
+void gpuScalarMultTensor(float x, float* dstC, const float* src, TensorStruct tenC, TensorStruct tenA)
 {
     if (tenC.numel == 0)
     {
@@ -166,34 +209,18 @@ void gpuScalarMultTensor(float x, void* dst, void* src, TensorStruct tenC, Tenso
     int blockSize = 256;
     int numBlocks = (int(tenC.numel) + blockSize - 1) / blockSize;
 
-    switch (tenC.dType)
-    {
-        case DataType::Float32: 
-            gpuScalarMultTensor_kernel<float><<<numBlocks, blockSize>>>(
-                x, 
-                static_cast<float*>(dst), 
-                static_cast<const float*>(src), 
-                tenC, 
-                tenA
-            );
-            break;
-        case DataType::Int32: 
-            gpuScalarMultTensor_kernel<int32_t><<<numBlocks, blockSize>>>(
-                x, 
-                static_cast<int32_t*>(dst), 
-                static_cast<const int32_t*>(src), 
-                tenC, 
-                tenA
-            );
-            break;
-        default:
-            throw invalid_argument("Unsupported data size");
-    }
+    gpuScalarMultTensor_kernel<<<numBlocks, blockSize>>>(
+        x, 
+        dstC, 
+        src, 
+        tenC, 
+        tenA
+    );
     cudaFuncStatus(cudaGetLastError(), "Tensor gpuScalarMultTensor");
 }
 
 template <template <typename> class OpT>
-void gpuTensorElemwiseOpLaunch(void* dst, const void* srcA, const void* srcB, TensorStruct tenC, TensorStruct tenA, TensorStruct tenB)
+void gpuTensorElemwiseOpLaunch(float* dstC, const float* srcA, const float* srcB, TensorStruct tenC, TensorStruct tenA, TensorStruct tenB)
 {
     if (tenC.numel == 0)
     {
@@ -202,47 +229,50 @@ void gpuTensorElemwiseOpLaunch(void* dst, const void* srcA, const void* srcB, Te
     int blockSize = 256;
     int numBlocks = (int(tenC.numel) + blockSize - 1) / blockSize;
 
-    switch (tenC.dType)
-    {
-        case DataType::Float32: 
-            gpuTensorElemwiseOp_kernel<float><<<numBlocks, blockSize>>>(
-                static_cast<float*>(dst), 
-                static_cast<const float*>(srcA), 
-                static_cast<const float*>(srcB),
-                tenC, 
-                tenA,
-                tenB, 
-                OpT<float>{}
-            );
-            break;
-        case DataType::Int32: 
-            gpuTensorElemwiseOp_kernel<int32_t><<<numBlocks, blockSize>>>(
-                static_cast<int32_t*>(dst), 
-                static_cast<const int32_t*>(srcA), 
-                static_cast<const int32_t*>(srcB),
-                tenC, 
-                tenA,
-                tenB, 
-                OpT<int32_t>{}
-            );
-            break;
-        default:
-            throw invalid_argument("Unsupported data size");
-    }
+    gpuTensorElemwiseOp_kernel<<<numBlocks, blockSize>>>(
+        dstC, 
+        srcA, 
+        srcB,
+        tenC, 
+        tenA,
+        tenB, 
+        OpT<float>{}
+    );
     cudaFuncStatus(cudaGetLastError(), "Tensor gpuTensorElemwiseOpLaunch");
 }
 
-void gpuTensorElemwiseOp(void* dst, const void* srcA, const void* srcB, TensorStruct tenC, TensorStruct tenA, TensorStruct tenB, Op op)
+void gpuTensorElemwiseOp(float* dstC, const float* srcA, const float* srcB, TensorStruct tenC, TensorStruct tenA, TensorStruct tenB, Op op)
 {
     switch (op)
     {
         case Op::Add:
-            gpuTensorElemwiseOpLaunch<AddOp>(dst, srcA, srcB, tenC, tenA, tenB);
+            gpuTensorElemwiseOpLaunch<AddOp>(dstC, srcA, srcB, tenC, tenA, tenB);
             break;
         case Op::Sub:
-            gpuTensorElemwiseOpLaunch<SubOp>(dst, srcA, srcB, tenC, tenA, tenB);
+            gpuTensorElemwiseOpLaunch<SubOp>(dstC, srcA, srcB, tenC, tenA, tenB);
             break;
         default:
             break;
     }
 }
+
+void gpuMatMul(float* dstC, const float* srcA, const float* srcB, TensorStruct tenC, TensorStruct tenA, TensorStruct tenB)
+{
+    if (tenC.numel == 0)
+    {
+        return;
+    }
+    int blockSize = 256;
+    int numBlocks = (int(tenC.numel) + blockSize - 1) / blockSize;
+
+    gpuMatMul_kernel<<<numBlocks, blockSize>>>(
+        dstC, 
+        srcA, 
+        srcB,
+        tenC, 
+        tenA,
+        tenB
+    );
+    cudaFuncStatus(cudaGetLastError(), "Tensor gpuTensorMatMul");
+}
+

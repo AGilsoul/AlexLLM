@@ -19,9 +19,8 @@ class Tensor
          * 
          * @param shape Tensor shape
          * @param dev Device data is stored on
-         * @param dtype Data type in tensor
          */
-        Tensor(vector<int64_t> shape, Device dev, DataType dtype = DataType::Float32);
+        Tensor(vector<int64_t> shape, Device dev);
 
         /**
          * @brief Returns a new Tensor object with data on the host, if data is already on the host, returns itself
@@ -83,13 +82,6 @@ class Tensor
         const vector<int64_t>& strides() const;
 
         /**
-         * @brief Returns the data type of data in the tensor
-         * 
-         * @return DataType 
-         */
-        DataType dType() const;
-
-        /**
          * @brief Determines if the tensor is contiguous
          * 
          * @return true if contiguous
@@ -131,13 +123,38 @@ class Tensor
          */
         float atIdx(const vector<int64_t>& tensorIdx) const;
 
-
         /**
          * @brief Makes a TensorStruct from the Tensor
          * 
          * @return TensorStruct 
          */
         TensorStruct makeTensorStruct() const;
+
+        /**
+         * @brief Gets the strided tensor index for an element
+         * 
+         * @param k Current unstrided index
+         * @param startDim First dimension to consider (inclusive) (left to right)
+         * @param endDim Last dimension to consider (non inclusive) (left to right)
+         * @param preOffset Optional offset to already include, if negative, will use the tensor's offset
+         * 
+         * @return int64_t
+         */
+        int64_t tensorIdx(int64_t k, int startDim, int endDim, int64_t preOffset = -1) const;
+
+        /**
+         * @brief Loads a vector of data in read order into the Tensor memory
+         * 
+         * @param data Data to load
+         */
+        void loadDataToMem(const vector<float>& data);
+
+        /**
+         * @brief Loads a vector of data in read order from the Tensor memory
+         * 
+         * @return vector<float>
+         */
+        vector<float> loadDataFromMem();
 
     private:
         /**
@@ -146,9 +163,8 @@ class Tensor
          * @param storage Storage pointer
          * @param shape Tensor shape
          * @param strides Tensor strides
-         * @param dtype Data type in tensor
          */
-        Tensor(shared_ptr<Storage> storage, vector<int64_t> shape, vector<int64_t> strides, int64_t offset, DataType dtype);
+        Tensor(shared_ptr<Storage> storage, vector<int64_t> shape, vector<int64_t> strides, int64_t offset);
 
         /**
          * @brief Throws an exception if the shape parameter is invalid
@@ -167,7 +183,6 @@ class Tensor
         shared_ptr<Storage> storage_;
         int64_t offset_;
         int64_t numel_;
-        DataType dtype_ = DataType::Float32;
         vector<int64_t> shape_;
         vector<int64_t> strides_;
 };

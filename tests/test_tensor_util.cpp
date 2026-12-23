@@ -631,7 +631,7 @@ TEST(ScalarMultTensor, ScalarMultCPU)
     A.storage()->copyFromHost(dataA.data(), nBytes);
     float x = 3.5;
 
-    // Get the sum in both directions
+    // Get the scalar multiplication result
     Tensor C = scalarMultTensor(x, A);
     vector<float> dataC(dataA.size());
     C.storage()->copyToHost(dataC.data(), nBytes);
@@ -650,11 +650,102 @@ TEST(ScalarMultTensor, ScalarMultGPU)
     A.storage()->copyFromHost(dataA.data(), nBytes);
     float x = 3.5;
 
-    // Get the sum in both directions
+    // Get the scalar multiplication result
     Tensor C = scalarMultTensor(x, A);
     vector<float> dataC(dataA.size());
     C.storage()->copyToHost(dataC.data(), nBytes);
     vector<float> expected = {3.5, 7.0, 10.5, 14.0, 17.5, 21};
 
     EXPECT_EQ(dataC, expected);
+}
+
+
+// Tests that two tensors can be matmuld together on the CPU
+TEST(MatmulTensor, BasicMatmulCPU)
+{
+    Tensor A({2, 2, 3}, Device::CPU);
+    Tensor B({3, 2}, Device::CPU);
+    vector<float> dataA = {1, 2, 3, 4, 5, 6, 1, 2, 3, 4, 5, 6};
+    vector<float> dataB = {7, 8, 9, 10, 11, 12};
+    A.loadDataToMem(dataA);
+    B.loadDataToMem(dataB);
+    Tensor C = matMul(A, B);
+    vector<float> expected = {58, 64, 139, 154, 58, 64, 139, 154};
+    vector<float> dataC = C.loadDataFromMem();
+
+    EXPECT_EQ(expected, dataC);
+}
+
+// Tests that two tensors, one transposed can be matmuld together on the CPU
+TEST(MatmulTensor, BasicMatmulTransposeCPU)
+{
+    Tensor A({2, 2, 3}, Device::CPU);
+    Tensor B({2, 3}, Device::CPU);
+    vector<float> dataA = {1, 2, 3, 4, 5, 6, 1, 2, 3, 4, 5, 6};
+    vector<float> dataB = {7, 9, 11, 8, 10, 12};
+    A.loadDataToMem(dataA);
+    B.loadDataToMem(dataB);
+    B = B.transpose(0, 1);
+    Tensor C = matMul(A, B);
+    vector<float> expected = {58, 64, 139, 154, 58, 64, 139, 154};
+    vector<float> dataC = C.loadDataFromMem();
+
+    EXPECT_EQ(expected, dataC);
+}
+
+
+// Tests that two tensors can be matmuld together on the GPU
+TEST(MatmulTensor, BasicMatmulGPU)
+{
+    Tensor A({2, 2, 3}, Device::GPU);
+    Tensor B({3, 2}, Device::GPU);
+    vector<float> dataA = {1, 2, 3, 4, 5, 6, 1, 2, 3, 4, 5, 6};
+    vector<float> dataB = {7, 8, 9, 10, 11, 12};
+    A.loadDataToMem(dataA);
+    B.loadDataToMem(dataB);
+    Tensor C = matMul(A, B);
+    vector<float> expected = {58, 64, 139, 154, 58, 64, 139, 154};
+    vector<float> dataC = C.loadDataFromMem();
+
+    EXPECT_EQ(expected, dataC);
+}
+
+// Tests that two tensors, one transposed can be matmuld together on the GPU
+TEST(MatmulTensor, BasicMatmulTransposeGPU)
+{
+    Tensor A({2, 2, 3}, Device::GPU);
+    Tensor B({2, 3}, Device::GPU);
+    vector<float> dataA = {1, 2, 3, 4, 5, 6, 1, 2, 3, 4, 5, 6};
+    vector<float> dataB = {7, 9, 11, 8, 10, 12};
+    A.loadDataToMem(dataA);
+    B.loadDataToMem(dataB);
+    B = B.transpose(0, 1);
+    Tensor C = matMul(A, B);
+    vector<float> expected = {58, 64, 139, 154, 58, 64, 139, 154};
+    vector<float> dataC = C.loadDataFromMem();
+
+    EXPECT_EQ(expected, dataC);
+}
+
+TEST(MatmulTensor, LargeCPUGPUComparison)
+{
+    Tensor A({3, 37, 53}, Device::CPU);
+    Tensor B({53, 29}, Device::CPU);
+    vector<float> dataA(A.numel());
+    vector<float> dataB(B.numel());
+    for (int i = 0; i < A.numel(); i++) dataA[i] = i;
+    for (int i = 0; i < B.numel(); i++) dataB[i] = i;
+    A.loadDataToMem(dataA);
+    B.loadDataToMem(dataB);
+
+    Tensor gpuA = A.toDevice();
+    Tensor gpuB = B.toDevice();
+
+
+    Tensor C = matMul(A, B);
+    Tensor gpuC = matMul(gpuA, gpuB);
+    vector<float> dataC = C.loadDataFromMem();
+    vector<float> dataGPUC = gpuC.loadDataFromMem();
+    
+    EXPECT_EQ(dataC, dataGPUC);
 }

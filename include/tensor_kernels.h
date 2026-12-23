@@ -15,7 +15,6 @@ struct TensorStruct
     int64_t numel;
     int nDim;
     size_t elemSize;
-    DataType dType;
 };
 
 /**
@@ -25,7 +24,7 @@ struct TensorStruct
  * @param src Source tensor memory
  * @param tenStruct Struct describing the structure of the source tensor
  */
-void gpuToContiguous(void* dst, const void* src, TensorStruct ten);
+void gpuToContiguous(float* dst, const float* src, TensorStruct ten);
 
 /**
  * @brief Multiplies a tensor by a scaler
@@ -36,7 +35,7 @@ void gpuToContiguous(void* dst, const void* src, TensorStruct ten);
  * @param tenC Result TensorStruct
  * @param tenA Tensor A TensorStruct
  */
-void gpuScalarMultTensor(float x, void* dst, void* src, TensorStruct tenC, TensorStruct tenA);
+void gpuScalarMultTensor(float x, float* dst, const float* src, TensorStruct tenC, TensorStruct tenA);
 
 /**
  * @brief Adds two tensors on the GPU, storing them on another GPU tensor
@@ -50,7 +49,7 @@ void gpuScalarMultTensor(float x, void* dst, void* src, TensorStruct tenC, Tenso
  * @param tenB Tensor B TensorStruct
  */
 template <template <typename> class OpT>
-void gpuTensorElemwiseOpLaunch(void* dst, const void* srcA, const void* srcB, TensorStruct tenSum, TensorStruct tenA, TensorStruct tenB);
+void gpuTensorElemwiseOpLaunch(float* dst, const float* srcA, const float* srcB, TensorStruct tenSum, TensorStruct tenA, TensorStruct tenB);
 
 /**
  * @brief Adds two tensors on the GPU, storing them on another GPU tensor
@@ -63,4 +62,16 @@ void gpuTensorElemwiseOpLaunch(void* dst, const void* srcA, const void* srcB, Te
  * @param tenB Tensor B TensorStruct
  * @param op Op enum of operation to apply
  */
-void gpuTensorElemwiseOp(void* dst, const void* srcA, const void* srcB, TensorStruct tenSum, TensorStruct tenA, TensorStruct tenB, Op op);
+void gpuTensorElemwiseOp(float* dstC, const float* srcA, const float* srcB, TensorStruct tenC, TensorStruct tenA, TensorStruct tenB, Op op);
+
+/**
+ * @brief Performs a matrix multiplication of the last two dimensions on tensors A and B
+ * 
+ * @param dstC Destination memory C
+ * @param srcA Source memory A
+ * @param srcB Source memory B
+ * @param tenC TensorStruct for C
+ * @param tenA TensorStruct for A
+ * @param tenB TensorStruct for B
+ */
+void gpuMatMul(float* dstC, const float* srcA, const float* srcB, TensorStruct tenC, TensorStruct tenA, TensorStruct tenB);
