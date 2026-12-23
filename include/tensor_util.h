@@ -17,6 +17,15 @@
 std::vector<int64_t> broadcastShape(const vector<int64_t>& shapeA, const vector<int64_t>& shapeB);
 
 /**
+ * @brief Multiplies a tensor by a scalar
+ * 
+ * @param x Scalar to multiply by
+ * @param A Tensor to multipy
+ * @return Tensor 
+ */
+Tensor scalarMultTensor(float x, const Tensor& A);
+
+/**
  * @brief Computes the result of A + B
  * 
  * @param A Tensor A to add

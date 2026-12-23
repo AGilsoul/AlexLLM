@@ -17,6 +17,24 @@ using std::copy;
 
 // HELPERS
 
+template<typename T>
+static void scalarMultTensorCPU(float x, T* dst, const T* src, const vector<int64_t>& shape, const vector<int64_t>& strides, int64_t offset, int64_t numel, int nDim)
+{   
+    for (int64_t k = 0; k < numel; k++)
+    {
+        // Get all of the indices for each dimension for the current element
+        int64_t curElem = k;
+        int64_t srcIndex = offset;
+        for (int64_t d = nDim - 1; d >= 0; d--)
+        {
+            srcIndex += (curElem % shape[d]) * strides[d];
+            curElem /= shape[d];
+        }
+        // Save the result of the operation
+        dst[k] = T(x * src[srcIndex]);
+    }
+}
+
 /**
  * @brief Performs the loop to get the result of the specified operation on all elements
  * 
@@ -114,6 +132,58 @@ vector<int64_t> broadcastShape(const vector<int64_t>& shapeA, const vector<int64
 }
 
 
+Tensor scalarMultTensor(float x, const Tensor& A)
+{   
+    // Now should have the same shape, just need to add!
+    Tensor resTensor(A.shape(), A.storage()->device(), A.dType());
+    int nDim = int(A.shape().size());
+    int64_t numel = A.numel();
+
+    if (resTensor.storage()->device() == Device::CPU)
+    {
+        switch(resTensor.dType())
+        {
+            case DataType::Float32:
+                scalarMultTensorCPU<float>(
+                    x, 
+                    static_cast<float*>(resTensor.storage()->data()),
+                    static_cast<const float*>(A.storage()->data()), 
+                    A.shape(), 
+                    A.strides(), 
+                    A.offset(), 
+                    numel, 
+                    nDim
+                );
+                break;
+            case DataType::Int32:
+                scalarMultTensorCPU<int32_t>(
+                    x, 
+                    static_cast<int32_t*>(resTensor.storage()->data()),
+                    static_cast<const int32_t*>(A.storage()->data()), 
+                    A.shape(), 
+                    A.strides(), 
+                    A.offset(), 
+                    numel, 
+                    nDim
+                );
+                break;
+        }
+    }
+    else
+    {
+        // Make the TensorStructs
+        TensorStruct tenRes = resTensor.makeTensorStruct();
+        TensorStruct tenA = A.makeTensorStruct();
+        gpuScalarMultTensor(
+            x,
+            resTensor.storage()->data(), 
+            A.storage()->data(),
+            tenRes,
+            tenA
+        );
+    }
+    return resTensor;
+}
 
 Tensor addTensors(const Tensor& A, const Tensor& B)
 {
@@ -266,4 +336,3 @@ Tensor subTensors(const Tensor& A, const Tensor& B)
     }
     return difTensor;
 }
-

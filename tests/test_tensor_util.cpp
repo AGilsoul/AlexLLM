@@ -621,3 +621,40 @@ TEST(SubTensors, SubLargeGPU)
     EXPECT_EQ(cData, gpuCData);
 }
 
+// Tests that a tensor can be multiplied by a tensor on the CPU
+TEST(ScalarMultTensor, ScalarMultCPU)
+{
+    // Create the tensor to multiply
+    Tensor A({2, 3}, Device::CPU);
+    vector<float> dataA = {1, 2, 3, 4, 5, 6};
+    size_t nBytes = dataA.size() * sizeof(float);
+    A.storage()->copyFromHost(dataA.data(), nBytes);
+    float x = 3.5;
+
+    // Get the sum in both directions
+    Tensor C = scalarMultTensor(x, A);
+    vector<float> dataC(dataA.size());
+    C.storage()->copyToHost(dataC.data(), nBytes);
+    vector<float> expected = {3.5, 7.0, 10.5, 14.0, 17.5, 21};
+
+    EXPECT_EQ(dataC, expected);
+}
+
+// Tests that a tensor can be multiplied by a tensor on the GPU
+TEST(ScalarMultTensor, ScalarMultGPU)
+{
+    // Create the tensor to multiply
+    Tensor A({2, 3}, Device::GPU);
+    vector<float> dataA = {1, 2, 3, 4, 5, 6};
+    size_t nBytes = dataA.size() * sizeof(float);
+    A.storage()->copyFromHost(dataA.data(), nBytes);
+    float x = 3.5;
+
+    // Get the sum in both directions
+    Tensor C = scalarMultTensor(x, A);
+    vector<float> dataC(dataA.size());
+    C.storage()->copyToHost(dataC.data(), nBytes);
+    vector<float> expected = {3.5, 7.0, 10.5, 14.0, 17.5, 21};
+
+    EXPECT_EQ(dataC, expected);
+}

@@ -27,6 +27,16 @@ struct TensorStruct
  */
 void gpuToContiguous(void* dst, const void* src, TensorStruct ten);
 
+/**
+ * @brief Multiplies a tensor by a scaler
+ * 
+ * @param x Scalar to multiply by
+ * @param dst Destination tensor memory
+ * @param src Source tensory memory
+ * @param tenC Result TensorStruct
+ * @param tenA Tensor A TensorStruct
+ */
+void gpuScalarMultTensor(float x, void* dst, void* src, TensorStruct tenC, TensorStruct tenA);
 
 /**
  * @brief Adds two tensors on the GPU, storing them on another GPU tensor
