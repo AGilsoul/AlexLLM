@@ -43,6 +43,25 @@ Tensor addTensors(const Tensor& A, const Tensor& B);
  */
 Tensor subTensors(const Tensor& A, const Tensor& B);
 
+
+/**
+ * @brief Computes the result of A * B
+ * 
+ * @param A Tensor A to be multiplied
+ * @param B Tensor B to multipy
+ * @return Tensor 
+ */
+Tensor mulTensors(const Tensor& A, const Tensor& B);
+
+/**
+ * @brief Computes the result of A / B
+ * 
+ * @param A Tensor A to divide
+ * @param B Tensor B to divide by
+ * @return Tensor 
+ */
+Tensor divTensors(const Tensor& A, const Tensor& B);
+
 /**
  * @brief Matrix multiplication of tensors A and B. Assumes the last two dimensions are the matrices, and leading dimensions are batches
  * 

@@ -15,6 +15,16 @@ struct SubOp
 {
     __device__ T operator() (T a, T b) const {return a - b;}
 };
+template<typename T>
+struct MulOp
+{
+    __device__ T operator() (T a, T b) const {return a * b;}
+};
+template<typename T>
+struct DivOp
+{
+    __device__ T operator() (T a, T b) const {return a / b;}
+};
 
 struct IndexPair
 {
@@ -250,6 +260,12 @@ void gpuTensorElemwiseOp(float* dstC, const float* srcA, const float* srcB, Tens
             break;
         case Op::Sub:
             gpuTensorElemwiseOpLaunch<SubOp>(dstC, srcA, srcB, tenC, tenA, tenB);
+            break;
+        case Op::Mul:
+            gpuTensorElemwiseOpLaunch<MulOp>(dstC, srcA, srcB, tenC, tenA, tenB);
+            break;
+        case Op::Div:
+            gpuTensorElemwiseOpLaunch<DivOp>(dstC, srcA, srcB, tenC, tenA, tenB);
             break;
         default:
             break;

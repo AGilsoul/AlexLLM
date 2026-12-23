@@ -134,7 +134,7 @@ TEST(AddTensors, AddBroadcastCPU)
     to 
     [1, 1, 1],
     [2, 2, 2],
-    [3, 2, 3],
+    [3, 3, 3],
     [4, 4, 4]
     */
     vector<float> dataA = {1, 2, 3, 4};
@@ -248,7 +248,7 @@ TEST(AddTensors, AddBroadcastGPU)
     to 
     [1, 1, 1],
     [2, 2, 2],
-    [3, 2, 3],
+    [3, 3, 3],
     [4, 4, 4]
     */
     vector<float> dataA = {1, 2, 3, 4};
@@ -404,7 +404,7 @@ TEST(SubTensors, SubBroadcastCPU)
     to 
     [1, 1, 1],
     [2, 2, 2],
-    [3, 2, 3],
+    [3, 3, 3],
     [4, 4, 4]
     */
     vector<float> dataA = {1, 2, 3, 4};
@@ -527,7 +527,7 @@ TEST(SubTensors, SubBroadcastGPU)
     to 
     [1, 1, 1],
     [2, 2, 2],
-    [3, 2, 3],
+    [3, 3, 3],
     [4, 4, 4]
     */
     vector<float> dataA = {1, 2, 3, 4};
@@ -581,7 +581,6 @@ TEST(SubTensors, SubBroadcastGPU)
     EXPECT_EQ(dataC2, expected2);
 }
 
-
 // Tests that a large GPU subtraction is correct
 TEST(SubTensors, SubLargeGPU)
 {
@@ -621,6 +620,568 @@ TEST(SubTensors, SubLargeGPU)
     EXPECT_EQ(cData, gpuCData);
 }
 
+
+// Tests that we can do multiplication of two tensors without broadcasting
+TEST(MulTensors, SimpleMulCPU)
+{
+    // Create the tensors to multiply
+    Tensor A({2, 3}, Device::CPU);
+    Tensor B({2, 3}, Device::CPU);
+    vector<float> dataA = {1, 2, 3, 4, 5, 6};
+    vector<float> dataB = {7, 9, 11, 13, 15, 17};
+    size_t nBytes = dataA.size() * sizeof(float);
+    A.storage()->copyFromHost(dataA.data(), nBytes);
+    B.storage()->copyFromHost(dataB.data(), nBytes);
+
+    // Get the product in both directions
+    Tensor C1 = mulTensors(A, B);
+    Tensor C2 = mulTensors(B, A);
+    vector<float> dataC1(dataA.size());
+    vector<float> dataC2(dataA.size());
+    C1.storage()->copyToHost(dataC1.data(), nBytes);
+    C2.storage()->copyToHost(dataC2.data(), nBytes);
+    vector<float> expected = {7, 18, 33, 52, 75, 102};
+
+    EXPECT_EQ(dataC1, expected);
+    EXPECT_EQ(dataC2, expected);
+}
+
+// Tests that we can do multiplication of two tensors, only broadcasting one
+TEST(MulTensors, MulBiasCPU)
+{
+    // Create the tensors to multiply
+    Tensor A({4, 3}, Device::CPU);
+    Tensor B({3}, Device::CPU);
+    vector<float> dataA = {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12};
+    vector<float> dataB = {13, 14, 15};
+    size_t nBytesA = dataA.size() * sizeof(float);
+    size_t nBytesB = dataB.size() * sizeof(float);
+    A.storage()->copyFromHost(dataA.data(), nBytesA);
+    B.storage()->copyFromHost(dataB.data(), nBytesB);
+
+    // Get the product in both directions
+    Tensor C1 = mulTensors(A, B);
+    Tensor C2 = mulTensors(B, A);
+    vector<float> dataC1(dataA.size());
+    vector<float> dataC2(dataA.size());
+    C1.storage()->copyToHost(dataC1.data(), nBytesA);
+    C2.storage()->copyToHost(dataC2.data(), nBytesA);
+    vector<float> expected = {13, 28, 45, 52, 70, 90, 91, 112, 135, 130, 154, 180};
+
+    EXPECT_EQ(dataC1, expected);
+    EXPECT_EQ(dataC2, expected);
+}
+
+// Tests that we can do multiplication of two tensors broadcasting on both
+TEST(MulTensors, MulBroadcastCPU)
+{
+    // Create the tensors to multiply
+    Tensor A({4, 1}, Device::CPU);
+    Tensor B({1, 3}, Device::CPU);
+    // This when expanded goes from
+    /*
+    [1],
+    [2],
+    [3],
+    [4]
+    to
+    [1, 1, 1],
+    [2, 2, 2],
+    [3, 3, 3],
+    [4, 4, 4]
+    */
+    vector<float> dataA = {1, 2, 3, 4};
+    //This when expanded goes from
+    /*
+    [5, 6, 7]
+    to
+    [5, 6, 7],
+    [5, 6, 7],
+    [5, 6, 7],
+    [5, 6, 7]
+    */
+    vector<float> dataB = {5, 6, 7};
+    size_t nBytesA = dataA.size() * sizeof(float);
+    size_t nBytesB = dataB.size() * sizeof(float);
+    A.storage()->copyFromHost(dataA.data(), nBytesA);
+    B.storage()->copyFromHost(dataB.data(), nBytesB);
+
+    // Get the product in both directions
+    Tensor C1 = mulTensors(A, B);
+    Tensor C2 = mulTensors(B, A);
+    vector<float> dataC1(dataA.size() * dataB.size());
+    vector<float> dataC2(dataA.size() * dataB.size());
+    C1.storage()->copyToHost(dataC1.data(), nBytesA * nBytesB / sizeof(float));
+    C2.storage()->copyToHost(dataC2.data(), nBytesA * nBytesB / sizeof(float));
+    /*
+    [1, 1, 1],
+    [2, 2, 2],
+    [3, 3, 3],
+    [4, 4, 4]
+    *
+    [5, 6, 7],
+    [5, 6, 7],
+    [5, 6, 7],
+    [5, 6, 7]
+    */
+    vector<float> expected = {
+        5, 6, 7,
+        10, 12, 14,
+        15, 18, 21,
+        20, 24, 28
+    };
+
+    EXPECT_EQ(dataC1, expected);
+    EXPECT_EQ(dataC2, expected);
+}
+
+
+// Tests that we can do multiplication of two tensors without broadcasting
+TEST(MulTensors, SimpleMulGPU)
+{
+    // Create the tensors to multiply
+    Tensor A({2, 3}, Device::GPU);
+    Tensor B({2, 3}, Device::GPU);
+    vector<float> dataA = {1, 2, 3, 4, 5, 6};
+    vector<float> dataB = {7, 9, 11, 13, 15, 17};
+    size_t nBytes = dataA.size() * sizeof(float);
+    A.storage()->copyFromHost(dataA.data(), nBytes);
+    B.storage()->copyFromHost(dataB.data(), nBytes);
+
+    // Get the product in both directions
+    Tensor C1 = mulTensors(A, B);
+    Tensor C2 = mulTensors(B, A);
+    vector<float> dataC1(dataA.size());
+    vector<float> dataC2(dataA.size());
+    C1.storage()->copyToHost(dataC1.data(), nBytes);
+    C2.storage()->copyToHost(dataC2.data(), nBytes);
+    vector<float> expected = {7, 18, 33, 52, 75, 102};
+
+    EXPECT_EQ(dataC1, expected);
+    EXPECT_EQ(dataC2, expected);
+}
+
+// Tests that we can do multiplication of two tensors, only broadcasting one
+TEST(MulTensors, MulBiasGPU)
+{
+    // Create the tensors to multiply
+    Tensor A({4, 3}, Device::GPU);
+    Tensor B({3}, Device::GPU);
+    vector<float> dataA = {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12};
+    vector<float> dataB = {13, 14, 15};
+    size_t nBytesA = dataA.size() * sizeof(float);
+    size_t nBytesB = dataB.size() * sizeof(float);
+    A.storage()->copyFromHost(dataA.data(), nBytesA);
+    B.storage()->copyFromHost(dataB.data(), nBytesB);
+
+    // Get the product in both directions
+    Tensor C1 = mulTensors(A, B);
+    Tensor C2 = mulTensors(B, A);
+    vector<float> dataC1(dataA.size());
+    vector<float> dataC2(dataA.size());
+    C1.storage()->copyToHost(dataC1.data(), nBytesA);
+    C2.storage()->copyToHost(dataC2.data(), nBytesA);
+    vector<float> expected = {13, 28, 45, 52, 70, 90, 91, 112, 135, 130, 154, 180};
+
+    EXPECT_EQ(dataC1, expected);
+    EXPECT_EQ(dataC2, expected);
+}
+
+// Tests that we can do multiplication of two tensors broadcasting on both
+TEST(MulTensors, MulBroadcastGPU)
+{
+    // Create the tensors to multiply
+    Tensor A({4, 1}, Device::GPU);
+    Tensor B({1, 3}, Device::GPU);
+    // This when expanded goes from
+    /*
+    [1],
+    [2],
+    [3],
+    [4]
+    to
+    [1, 1, 1],
+    [2, 2, 2],
+    [3, 3, 3],
+    [4, 4, 4]
+    */
+    vector<float> dataA = {1, 2, 3, 4};
+    //This when expanded goes from
+    /*
+    [5, 6, 7]
+    to
+    [5, 6, 7],
+    [5, 6, 7],
+    [5, 6, 7],
+    [5, 6, 7]
+    */
+    vector<float> dataB = {5, 6, 7};
+    size_t nBytesA = dataA.size() * sizeof(float);
+    size_t nBytesB = dataB.size() * sizeof(float);
+    A.storage()->copyFromHost(dataA.data(), nBytesA);
+    B.storage()->copyFromHost(dataB.data(), nBytesB);
+
+    // Get the product in both directions
+    Tensor C1 = mulTensors(A, B);
+    Tensor C2 = mulTensors(B, A);
+    vector<float> dataC1(dataA.size() * dataB.size());
+    vector<float> dataC2(dataA.size() * dataB.size());
+    C1.storage()->copyToHost(dataC1.data(), nBytesA * nBytesB / sizeof(float));
+    C2.storage()->copyToHost(dataC2.data(), nBytesA * nBytesB / sizeof(float));
+    /*
+    [1, 1, 1],
+    [2, 2, 2],
+    [3, 3, 3],
+    [4, 4, 4]
+    *
+    [5, 6, 7],
+    [5, 6, 7],
+    [5, 6, 7],
+    [5, 6, 7]
+    */
+    vector<float> expected = {
+        5, 6, 7,
+        10, 12, 14,
+        15, 18, 21,
+        20, 24, 28
+    };
+
+    EXPECT_EQ(dataC1, expected);
+    EXPECT_EQ(dataC2, expected);
+}
+
+// Tests that a large GPU multiplication is correct
+TEST(MulTensors, MulLargeGPU)
+{
+    // Create the two CPU tensors
+    int numel = 385;
+    vector<int64_t> shapeA = {5, 7, 11};
+    vector<int64_t> shapeB = {11};
+    Tensor A(shapeA, Device::CPU);
+    Tensor B(shapeB, Device::CPU);
+    size_t nBytesA = sizeof(float) * numel;
+    size_t nBytesB = sizeof(float) * 11;
+
+    // Fill the tensors with numbers
+    vector<float> dataA(numel);
+    vector<float> dataB(11);
+    for (int i = 0; i < numel; i++)
+    {
+        dataA[i] = float(i) / 4;
+    }
+    for (int i = 0; i < 11; i++)
+    {
+        dataB[i] = float(i) * 1000;
+    }
+    A.storage()->copyFromHost(dataA.data(), nBytesA);
+    B.storage()->copyFromHost(dataB.data(), nBytesB);
+
+    Tensor gpuA = A.toDevice();
+    Tensor gpuB = B.toDevice();
+
+    Tensor C = mulTensors(A, B);
+    Tensor gpuC = mulTensors(gpuA, gpuB);
+
+    vector<float> cData(numel);
+    vector<float> gpuCData(numel);
+    C.storage()->copyToHost(cData.data(), nBytesA);
+    gpuC.storage()->copyToHost(gpuCData.data(), nBytesA);
+    EXPECT_EQ(cData, gpuCData);
+}
+
+
+// Tests that we can do division of two tensors without broadcasting
+TEST(DivTensors, SimpleDivCPU)
+{
+    // Create the tensors to divide
+    // Powers of 2 so that the division is exact in both directions
+    Tensor A({2, 3}, Device::CPU);
+    Tensor B({2, 3}, Device::CPU);
+    vector<float> dataA = {1, 2, 4, 8, 16, 32};
+    vector<float> dataB = {2, 2, 8, 2, 4, 64};
+    size_t nBytes = dataA.size() * sizeof(float);
+    A.storage()->copyFromHost(dataA.data(), nBytes);
+    B.storage()->copyFromHost(dataB.data(), nBytes);
+
+    // Get the quotient in both directions
+    Tensor C1 = divTensors(A, B);
+    Tensor C2 = divTensors(B, A);
+    vector<float> dataC1(dataA.size());
+    vector<float> dataC2(dataA.size());
+    C1.storage()->copyToHost(dataC1.data(), nBytes);
+    C2.storage()->copyToHost(dataC2.data(), nBytes);
+    vector<float> expected1 = {0.5, 1, 0.5, 4, 4, 0.5};
+    vector<float> expected2 = {2, 1, 2, 0.25, 0.25, 2};
+
+    EXPECT_EQ(dataC1, expected1);
+    EXPECT_EQ(dataC2, expected2);
+}
+
+// Tests that we can do division of two tensors, only broadcasting one
+TEST(DivTensors, DivBiasCPU)
+{
+    // Create the tensors to divide
+    // Powers of 2 so that the division is exact in both directions
+    Tensor A({4, 3}, Device::CPU);
+    Tensor B({3}, Device::CPU);
+    vector<float> dataA = {2, 4, 8, 4, 8, 16, 8, 16, 32, 16, 32, 64};
+    vector<float> dataB = {2, 4, 8};
+    size_t nBytesA = dataA.size() * sizeof(float);
+    size_t nBytesB = dataB.size() * sizeof(float);
+    A.storage()->copyFromHost(dataA.data(), nBytesA);
+    B.storage()->copyFromHost(dataB.data(), nBytesB);
+
+    // Get the quotient in both directions
+    Tensor C1 = divTensors(A, B);
+    Tensor C2 = divTensors(B, A);
+    vector<float> dataC1(dataA.size());
+    vector<float> dataC2(dataA.size());
+    C1.storage()->copyToHost(dataC1.data(), nBytesA);
+    C2.storage()->copyToHost(dataC2.data(), nBytesA);
+    vector<float> expected1 = {1, 1, 1, 2, 2, 2, 4, 4, 4, 8, 8, 8};
+    vector<float> expected2 = {1, 1, 1, 0.5, 0.5, 0.5, 0.25, 0.25, 0.25, 0.125, 0.125, 0.125};
+
+    EXPECT_EQ(dataC1, expected1);
+    EXPECT_EQ(dataC2, expected2);
+}
+
+// Tests that we can do division of two tensors broadcasting on both
+TEST(DivTensors, DivBroadcastCPU)
+{
+    // Create the tensors to divide
+    // Powers of 2 so that the division is exact in both directions
+    Tensor A({4, 1}, Device::CPU);
+    Tensor B({1, 3}, Device::CPU);
+    // This when expanded goes from
+    /*
+    [1],
+    [2],
+    [4],
+    [8]
+    to
+    [1, 1, 1],
+    [2, 2, 2],
+    [4, 4, 4],
+    [8, 8, 8]
+    */
+    vector<float> dataA = {1, 2, 4, 8};
+    //This when expanded goes from
+    /*
+    [1, 2, 4]
+    to
+    [1, 2, 4],
+    [1, 2, 4],
+    [1, 2, 4],
+    [1, 2, 4]
+    */
+    vector<float> dataB = {1, 2, 4};
+    size_t nBytesA = dataA.size() * sizeof(float);
+    size_t nBytesB = dataB.size() * sizeof(float);
+    A.storage()->copyFromHost(dataA.data(), nBytesA);
+    B.storage()->copyFromHost(dataB.data(), nBytesB);
+
+    // Get the quotient in both directions
+    Tensor C1 = divTensors(A, B);
+    Tensor C2 = divTensors(B, A);
+    vector<float> dataC1(dataA.size() * dataB.size());
+    vector<float> dataC2(dataA.size() * dataB.size());
+    C1.storage()->copyToHost(dataC1.data(), nBytesA * nBytesB / sizeof(float));
+    C2.storage()->copyToHost(dataC2.data(), nBytesA * nBytesB / sizeof(float));
+    /*
+    [1, 1, 1],
+    [2, 2, 2],
+    [4, 4, 4],
+    [8, 8, 8]
+    /
+    [1, 2, 4],
+    [1, 2, 4],
+    [1, 2, 4],
+    [1, 2, 4]
+    */
+    vector<float> expected1 = {
+        1, 0.5, 0.25,
+        2, 1, 0.5,
+        4, 2, 1,
+        8, 4, 2
+    };
+    vector<float> expected2 = {
+        1, 2, 4,
+        0.5, 1, 2,
+        0.25, 0.5, 1,
+        0.125, 0.25, 0.5
+    };
+
+    EXPECT_EQ(dataC1, expected1);
+    EXPECT_EQ(dataC2, expected2);
+}
+
+
+// Tests that we can do division of two tensors without broadcasting
+TEST(DivTensors, SimpleDivGPU)
+{
+    // Create the tensors to divide
+    // Powers of 2 so that the division is exact in both directions
+    Tensor A({2, 3}, Device::GPU);
+    Tensor B({2, 3}, Device::GPU);
+    vector<float> dataA = {1, 2, 4, 8, 16, 32};
+    vector<float> dataB = {2, 2, 8, 2, 4, 64};
+    size_t nBytes = dataA.size() * sizeof(float);
+    A.storage()->copyFromHost(dataA.data(), nBytes);
+    B.storage()->copyFromHost(dataB.data(), nBytes);
+
+    // Get the quotient in both directions
+    Tensor C1 = divTensors(A, B);
+    Tensor C2 = divTensors(B, A);
+    vector<float> dataC1(dataA.size());
+    vector<float> dataC2(dataA.size());
+    C1.storage()->copyToHost(dataC1.data(), nBytes);
+    C2.storage()->copyToHost(dataC2.data(), nBytes);
+    vector<float> expected1 = {0.5, 1, 0.5, 4, 4, 0.5};
+    vector<float> expected2 = {2, 1, 2, 0.25, 0.25, 2};
+
+    EXPECT_EQ(dataC1, expected1);
+    EXPECT_EQ(dataC2, expected2);
+}
+
+// Tests that we can do division of two tensors, only broadcasting one
+TEST(DivTensors, DivBiasGPU)
+{
+    // Create the tensors to divide
+    // Powers of 2 so that the division is exact in both directions
+    Tensor A({4, 3}, Device::GPU);
+    Tensor B({3}, Device::GPU);
+    vector<float> dataA = {2, 4, 8, 4, 8, 16, 8, 16, 32, 16, 32, 64};
+    vector<float> dataB = {2, 4, 8};
+    size_t nBytesA = dataA.size() * sizeof(float);
+    size_t nBytesB = dataB.size() * sizeof(float);
+    A.storage()->copyFromHost(dataA.data(), nBytesA);
+    B.storage()->copyFromHost(dataB.data(), nBytesB);
+
+    // Get the quotient in both directions
+    Tensor C1 = divTensors(A, B);
+    Tensor C2 = divTensors(B, A);
+    vector<float> dataC1(dataA.size());
+    vector<float> dataC2(dataA.size());
+    C1.storage()->copyToHost(dataC1.data(), nBytesA);
+    C2.storage()->copyToHost(dataC2.data(), nBytesA);
+    vector<float> expected1 = {1, 1, 1, 2, 2, 2, 4, 4, 4, 8, 8, 8};
+    vector<float> expected2 = {1, 1, 1, 0.5, 0.5, 0.5, 0.25, 0.25, 0.25, 0.125, 0.125, 0.125};
+
+    EXPECT_EQ(dataC1, expected1);
+    EXPECT_EQ(dataC2, expected2);
+}
+
+// Tests that we can do division of two tensors broadcasting on both
+TEST(DivTensors, DivBroadcastGPU)
+{
+    // Create the tensors to divide
+    // Powers of 2 so that the division is exact in both directions
+    Tensor A({4, 1}, Device::GPU);
+    Tensor B({1, 3}, Device::GPU);
+    // This when expanded goes from
+    /*
+    [1],
+    [2],
+    [4],
+    [8]
+    to
+    [1, 1, 1],
+    [2, 2, 2],
+    [4, 4, 4],
+    [8, 8, 8]
+    */
+    vector<float> dataA = {1, 2, 4, 8};
+    //This when expanded goes from
+    /*
+    [1, 2, 4]
+    to
+    [1, 2, 4],
+    [1, 2, 4],
+    [1, 2, 4],
+    [1, 2, 4]
+    */
+    vector<float> dataB = {1, 2, 4};
+    size_t nBytesA = dataA.size() * sizeof(float);
+    size_t nBytesB = dataB.size() * sizeof(float);
+    A.storage()->copyFromHost(dataA.data(), nBytesA);
+    B.storage()->copyFromHost(dataB.data(), nBytesB);
+
+    // Get the quotient in both directions
+    Tensor C1 = divTensors(A, B);
+    Tensor C2 = divTensors(B, A);
+    vector<float> dataC1(dataA.size() * dataB.size());
+    vector<float> dataC2(dataA.size() * dataB.size());
+    C1.storage()->copyToHost(dataC1.data(), nBytesA * nBytesB / sizeof(float));
+    C2.storage()->copyToHost(dataC2.data(), nBytesA * nBytesB / sizeof(float));
+    /*
+    [1, 1, 1],
+    [2, 2, 2],
+    [4, 4, 4],
+    [8, 8, 8]
+    /
+    [1, 2, 4],
+    [1, 2, 4],
+    [1, 2, 4],
+    [1, 2, 4]
+    */
+    vector<float> expected1 = {
+        1, 0.5, 0.25,
+        2, 1, 0.5,
+        4, 2, 1,
+        8, 4, 2
+    };
+    vector<float> expected2 = {
+        1, 2, 4,
+        0.5, 1, 2,
+        0.25, 0.5, 1,
+        0.125, 0.25, 0.5
+    };
+
+    EXPECT_EQ(dataC1, expected1);
+    EXPECT_EQ(dataC2, expected2);
+}
+
+// Tests that a large GPU division is correct
+TEST(DivTensors, DivLargeGPU)
+{
+    // Create the two CPU tensors
+    int numel = 385;
+    vector<int64_t> shapeA = {5, 7, 11};
+    vector<int64_t> shapeB = {11};
+    Tensor A(shapeA, Device::CPU);
+    Tensor B(shapeB, Device::CPU);
+    size_t nBytesA = sizeof(float) * numel;
+    size_t nBytesB = sizeof(float) * 11;
+
+    // Fill the tensors with numbers
+    // B starts at 1 so we never divide by 0
+    vector<float> dataA(numel);
+    vector<float> dataB(11);
+    for (int i = 0; i < numel; i++)
+    {
+        dataA[i] = float(i) / 4;
+    }
+    for (int i = 0; i < 11; i++)
+    {
+        dataB[i] = float(i + 1) * 1000;
+    }
+    A.storage()->copyFromHost(dataA.data(), nBytesA);
+    B.storage()->copyFromHost(dataB.data(), nBytesB);
+
+    Tensor gpuA = A.toDevice();
+    Tensor gpuB = B.toDevice();
+
+    Tensor C = divTensors(A, B);
+    Tensor gpuC = divTensors(gpuA, gpuB);
+
+    vector<float> cData(numel);
+    vector<float> gpuCData(numel);
+    C.storage()->copyToHost(cData.data(), nBytesA);
+    gpuC.storage()->copyToHost(gpuCData.data(), nBytesA);
+    EXPECT_EQ(cData, gpuCData);
+}
+
+
 // Tests that a tensor can be multiplied by a tensor on the CPU
 TEST(ScalarMultTensor, ScalarMultCPU)
 {
@@ -658,7 +1219,6 @@ TEST(ScalarMultTensor, ScalarMultGPU)
 
     EXPECT_EQ(dataC, expected);
 }
-
 
 // Tests that two tensors can be matmuld together on the CPU
 TEST(MatmulTensor, BasicMatmulCPU)
@@ -727,6 +1287,7 @@ TEST(MatmulTensor, BasicMatmulTransposeGPU)
     EXPECT_EQ(expected, dataC);
 }
 
+// Tests that the multiplication of two large tensors on the CPU and GPU are the same
 TEST(MatmulTensor, LargeCPUGPUComparison)
 {
     Tensor A({3, 37, 53}, Device::CPU);

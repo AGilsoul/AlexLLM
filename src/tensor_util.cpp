@@ -185,14 +185,14 @@ Tensor addTensors(const Tensor& A, const Tensor& B)
     Tensor addA = A.expand(broadShape);
     Tensor addB = B.expand(broadShape);
     // Now should have the same shape, just need to add!
-    Tensor sumTensor(broadShape, addA.storage()->device());
+    Tensor C(broadShape, addA.storage()->device());
     int nDim = int(broadShape.size());
     int64_t numel = addA.numel();
 
-    if (sumTensor.storage()->device() == Device::CPU)
+    if (C.storage()->device() == Device::CPU)
     {
         elemWiseOp<float>(
-            static_cast<float*>(sumTensor.storage()->data()), 
+            static_cast<float*>(C.storage()->data()), 
             static_cast<const float*>(addA.storage()->data()), 
             static_cast<const float*>(addB.storage()->data()),
             broadShape,
@@ -208,20 +208,20 @@ Tensor addTensors(const Tensor& A, const Tensor& B)
     else
     {
         // Make the TensorStructs
-        TensorStruct tenSum = sumTensor.makeTensorStruct();
+        TensorStruct tenC = C.makeTensorStruct();
         TensorStruct tenA = addA.makeTensorStruct();
         TensorStruct tenB = addB.makeTensorStruct();
         gpuTensorElemwiseOp(
-            static_cast<float*>(sumTensor.storage()->data()), 
+            static_cast<float*>(C.storage()->data()), 
             static_cast<const float*>(addA.storage()->data()),
             static_cast<const float*>(addB.storage()->data()),
-            tenSum,
+            tenC,
             tenA,
             tenB,
             Op::Add
         );
     }
-    return sumTensor;
+    return C;
 }
 
 Tensor subTensors(const Tensor& A, const Tensor& B)
@@ -233,14 +233,14 @@ Tensor subTensors(const Tensor& A, const Tensor& B)
     Tensor subA = A.expand(broadShape);
     Tensor subB = B.expand(broadShape);
     // Now should have the same shape, just need to add!
-    Tensor difTensor(broadShape, subA.storage()->device());
+    Tensor C(broadShape, subA.storage()->device());
     int nDim = int(broadShape.size());
     int64_t numel = subA.numel();
 
-    if (difTensor.storage()->device() == Device::CPU)
+    if (C.storage()->device() == Device::CPU)
     {
         elemWiseOp<float>(
-            static_cast<float*>(difTensor.storage()->data()), 
+            static_cast<float*>(C.storage()->data()), 
             static_cast<const float*>(subA.storage()->data()), 
             static_cast<const float*>(subB.storage()->data()),
             broadShape,
@@ -256,20 +256,116 @@ Tensor subTensors(const Tensor& A, const Tensor& B)
     else
     {
         // Make the TensorStructs
-        TensorStruct tenDif = difTensor.makeTensorStruct();
+        TensorStruct tenC = C.makeTensorStruct();
         TensorStruct tenA = subA.makeTensorStruct();
         TensorStruct tenB = subB.makeTensorStruct();
         gpuTensorElemwiseOp(
-            static_cast<float*>(difTensor.storage()->data()), 
+            static_cast<float*>(C.storage()->data()), 
             static_cast<const float*>(subA.storage()->data()),
             static_cast<const float*>(subB.storage()->data()),
-            tenDif,
+            tenC,
             tenA,
             tenB,
             Op::Sub
         );
     }
-    return difTensor;
+    return C;
+}
+
+Tensor mulTensors(const Tensor& A, const Tensor& B)
+{
+    tensorCompatCheck(A, B);
+    
+    // First broadcast if necessary
+    vector<int64_t> broadShape = broadcastShape(A.shape(), B.shape());
+    Tensor subA = A.expand(broadShape);
+    Tensor subB = B.expand(broadShape);
+    // Now should have the same shape, just need to add!
+    Tensor C(broadShape, subA.storage()->device());
+    int nDim = int(broadShape.size());
+    int64_t numel = subA.numel();
+
+    if (C.storage()->device() == Device::CPU)
+    {
+        elemWiseOp<float>(
+            static_cast<float*>(C.storage()->data()), 
+            static_cast<const float*>(subA.storage()->data()), 
+            static_cast<const float*>(subB.storage()->data()),
+            broadShape,
+            subA.strides(),
+            subB.strides(),
+            subA.offset(),
+            subB.offset(),
+            numel,
+            nDim,
+            [](float a, float b) { return a * b; }
+        );
+    }
+    else
+    {
+        // Make the TensorStructs
+        TensorStruct tenC = C.makeTensorStruct();
+        TensorStruct tenA = subA.makeTensorStruct();
+        TensorStruct tenB = subB.makeTensorStruct();
+        gpuTensorElemwiseOp(
+            static_cast<float*>(C.storage()->data()), 
+            static_cast<const float*>(subA.storage()->data()),
+            static_cast<const float*>(subB.storage()->data()),
+            tenC,
+            tenA,
+            tenB,
+            Op::Mul
+        );
+    }
+    return C;
+}
+
+Tensor divTensors(const Tensor& A, const Tensor& B)
+{
+    tensorCompatCheck(A, B);
+    
+    // First broadcast if necessary
+    vector<int64_t> broadShape = broadcastShape(A.shape(), B.shape());
+    Tensor subA = A.expand(broadShape);
+    Tensor subB = B.expand(broadShape);
+    // Now should have the same shape, just need to add!
+    Tensor C(broadShape, subA.storage()->device());
+    int nDim = int(broadShape.size());
+    int64_t numel = subA.numel();
+
+    if (C.storage()->device() == Device::CPU)
+    {
+        elemWiseOp<float>(
+            static_cast<float*>(C.storage()->data()), 
+            static_cast<const float*>(subA.storage()->data()), 
+            static_cast<const float*>(subB.storage()->data()),
+            broadShape,
+            subA.strides(),
+            subB.strides(),
+            subA.offset(),
+            subB.offset(),
+            numel,
+            nDim,
+            [](float a, float b) { return a / b; }
+        );
+    }
+    else
+    {
+        // Make the TensorStructs
+        TensorStruct tenC = C.makeTensorStruct();
+        TensorStruct tenA = subA.makeTensorStruct();
+        TensorStruct tenB = subB.makeTensorStruct();
+        gpuTensorElemwiseOp(
+            static_cast<float*>(C.storage()->data()), 
+            static_cast<const float*>(subA.storage()->data()),
+            static_cast<const float*>(subB.storage()->data()),
+            tenC,
+            tenA,
+            tenB,
+            Op::Div
+        );
+    }
+    return C;
 }
 
 Tensor matMul(const Tensor& A, const Tensor& B)
