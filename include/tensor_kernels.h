@@ -31,6 +31,7 @@ void gpuToContiguous(void* dst, const void* src, TensorStruct ten);
 /**
  * @brief Adds two tensors on the GPU, storing them on another GPU tensor
  * 
+ * @tparam OpT Operator struct function to use
  * @param dst Destination tensor memory
  * @param srcA Source tensor A memory
  * @param srcB Source tensor B memory
@@ -38,4 +39,18 @@ void gpuToContiguous(void* dst, const void* src, TensorStruct ten);
  * @param tenA Tensor A TensorStruct
  * @param tenB Tensor B TensorStruct
  */
-void gpuTensorAdd(void* dst, const void* srcA, const void* srcB, TensorStruct tenSum, TensorStruct tenA, TensorStruct tenB);
+template <template <typename> class OpT>
+void gpuTensorElemwiseOpLaunch(void* dst, const void* srcA, const void* srcB, TensorStruct tenSum, TensorStruct tenA, TensorStruct tenB);
+
+/**
+ * @brief Adds two tensors on the GPU, storing them on another GPU tensor
+ * 
+ * @param dst Destination tensor memory
+ * @param srcA Source tensor A memory
+ * @param srcB Source tensor B memory
+ * @param tenSum Tensor sum TensorStruct
+ * @param tenA Tensor A TensorStruct
+ * @param tenB Tensor B TensorStruct
+ * @param op Op enum of operation to apply
+ */
+void gpuTensorElemwiseOp(void* dst, const void* srcA, const void* srcB, TensorStruct tenSum, TensorStruct tenA, TensorStruct tenB, Op op);

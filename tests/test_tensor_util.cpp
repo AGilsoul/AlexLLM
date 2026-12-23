@@ -334,3 +334,290 @@ TEST(AddTensors, AddLargeGPU)
     gpuC.storage()->copyToHost(gpuCData.data(), nBytesA);
     EXPECT_EQ(cData, gpuCData);
 }
+
+
+// Tests that we can do subtraction of two tensors without broadcasting
+TEST(SubTensors, SimpleSubCPU)
+{
+    // Create the tensors to add
+    Tensor A({2, 3}, Device::CPU);
+    Tensor B({2, 3}, Device::CPU);
+    vector<float> dataA = {1, 2, 3, 4, 5, 6};
+    vector<float> dataB = {7, 9, 11, 13, 15, 17};
+    size_t nBytes = dataA.size() * sizeof(float);
+    A.storage()->copyFromHost(dataA.data(), nBytes);
+    B.storage()->copyFromHost(dataB.data(), nBytes);
+
+    // Get the difference in both directions
+    Tensor C1 = subTensors(A, B);
+    Tensor C2 = subTensors(B, A);
+    vector<float> dataC1(dataA.size());
+    vector<float> dataC2(dataA.size());
+    C1.storage()->copyToHost(dataC1.data(), nBytes);
+    C2.storage()->copyToHost(dataC2.data(), nBytes);
+    vector<float> expected1 = {-6, -7, -8, -9, -10, -11};
+    vector<float> expected2 = {6, 7, 8, 9, 10, 11};
+
+    EXPECT_EQ(dataC1, expected1);
+    EXPECT_EQ(dataC2, expected2);
+}
+
+// Tests that we can do subtraction of two tensors, only broadcasting one
+TEST(SubTensors, SubBiasCPU)
+{
+    // Create the tensors to add
+    Tensor A({4, 3}, Device::CPU);
+    Tensor B({3}, Device::CPU);
+    vector<float> dataA = {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12};
+    vector<float> dataB = {13, 14, 15};
+    size_t nBytesA = dataA.size() * sizeof(float);
+    size_t nBytesB = dataB.size() * sizeof(float);
+    A.storage()->copyFromHost(dataA.data(), nBytesA);
+    B.storage()->copyFromHost(dataB.data(), nBytesB);
+
+    // Get the difference in both directions
+    Tensor C1 = subTensors(A, B);
+    Tensor C2 = subTensors(B, A);
+    vector<float> dataC1(dataA.size());
+    vector<float> dataC2(dataA.size());
+    C1.storage()->copyToHost(dataC1.data(), nBytesA);
+    C2.storage()->copyToHost(dataC2.data(), nBytesA);
+    vector<float> expected1 = {-12, -12, -12, -9, -9, -9, -6, -6, -6, -3, -3, -3};
+    vector<float> expected2 = {12, 12, 12, 9, 9, 9, 6, 6, 6, 3, 3, 3};
+
+    EXPECT_EQ(dataC1, expected1);
+    EXPECT_EQ(dataC2, expected2);
+}
+
+// Tests that we can do subtraction of two tensors broadcasting on both
+TEST(SubTensors, SubBroadcastCPU)
+{
+    // Create the tensors to add
+    Tensor A({4, 1}, Device::CPU);
+    Tensor B({1, 3}, Device::CPU);
+    // This when expanded goes from
+    /*
+    [1],
+    [2],
+    [3],
+    [4]
+    to 
+    [1, 1, 1],
+    [2, 2, 2],
+    [3, 2, 3],
+    [4, 4, 4]
+    */
+    vector<float> dataA = {1, 2, 3, 4};
+    //This when expanded goes from
+    /*
+    [5, 6, 7]
+    to
+    [5, 6, 7],
+    [5, 6, 7],
+    [5, 6, 7],
+    [5, 6, 7]
+    */
+    vector<float> dataB = {5, 6, 7};
+    size_t nBytesA = dataA.size() * sizeof(float);
+    size_t nBytesB = dataB.size() * sizeof(float);
+    A.storage()->copyFromHost(dataA.data(), nBytesA);
+    B.storage()->copyFromHost(dataB.data(), nBytesB);
+
+    // Get the difference in both directions
+    Tensor C1 = subTensors(A, B);
+    Tensor C2 = subTensors(B, A);
+    vector<float> dataC1(dataA.size() * dataB.size());
+    vector<float> dataC2(dataA.size() * dataB.size());
+    C1.storage()->copyToHost(dataC1.data(), nBytesA * nBytesB / sizeof(float));
+    C2.storage()->copyToHost(dataC2.data(), nBytesA * nBytesB / sizeof(float));
+    /*
+    [1, 1, 1],
+    [2, 2, 2],
+    [3, 3, 3],
+    [4, 4, 4]
+    +
+    [5, 6, 7],
+    [5, 6, 7],
+    [5, 6, 7],
+    [5, 6, 7]
+    */
+    vector<float> expected1 = {
+        -4, -5, -6,
+        -3, -4, -5,
+        -2, -3, -4,
+        -1, -2, -3
+    };
+    vector<float> expected2 = {
+        4, 5, 6,
+        3, 4, 5,
+        2, 3, 4,
+        1, 2, 3
+    };
+
+    EXPECT_EQ(dataC1, expected1);
+    EXPECT_EQ(dataC2, expected2);
+}
+
+
+// Tests that we can do subtraction of two tensors without broadcasting
+TEST(SubTensors, SimpleSubGPU)
+{
+    // Create the tensors to add
+    Tensor A({2, 3}, Device::GPU);
+    Tensor B({2, 3}, Device::GPU);
+    vector<float> dataA = {1, 2, 3, 4, 5, 6};
+    vector<float> dataB = {7, 9, 11, 13, 15, 17};
+    size_t nBytes = dataA.size() * sizeof(float);
+    A.storage()->copyFromHost(dataA.data(), nBytes);
+    B.storage()->copyFromHost(dataB.data(), nBytes);
+
+    // Get the difference in both directions
+    Tensor C1 = subTensors(A, B);
+    Tensor C2 = subTensors(B, A);
+    vector<float> dataC1(dataA.size());
+    vector<float> dataC2(dataA.size());
+    C1.storage()->copyToHost(dataC1.data(), nBytes);
+    C2.storage()->copyToHost(dataC2.data(), nBytes);
+    vector<float> expected1 = {-6, -7, -8, -9, -10, -11};
+    vector<float> expected2 = {6, 7, 8, 9, 10, 11};
+
+    EXPECT_EQ(dataC1, expected1);
+    EXPECT_EQ(dataC2, expected2);
+}
+
+// Tests that we can do subtraction of two tensors, only broadcasting one
+TEST(SubTensors, SubBiasGPU)
+{
+    // Create the tensors to add
+    Tensor A({4, 3}, Device::GPU);
+    Tensor B({3}, Device::GPU);
+    vector<float> dataA = {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12};
+    vector<float> dataB = {13, 14, 15};
+    size_t nBytesA = dataA.size() * sizeof(float);
+    size_t nBytesB = dataB.size() * sizeof(float);
+    A.storage()->copyFromHost(dataA.data(), nBytesA);
+    B.storage()->copyFromHost(dataB.data(), nBytesB);
+
+    // Get the difference in both directions
+    Tensor C1 = subTensors(A, B);
+    Tensor C2 = subTensors(B, A);
+    vector<float> dataC1(dataA.size());
+    vector<float> dataC2(dataA.size());
+    C1.storage()->copyToHost(dataC1.data(), nBytesA);
+    C2.storage()->copyToHost(dataC2.data(), nBytesA);
+    vector<float> expected1 = {-12, -12, -12, -9, -9, -9, -6, -6, -6, -3, -3, -3};
+    vector<float> expected2 = {12, 12, 12, 9, 9, 9, 6, 6, 6, 3, 3, 3};
+
+    EXPECT_EQ(dataC1, expected1);
+    EXPECT_EQ(dataC2, expected2);
+}
+
+// Tests that we can do subtraction of two tensors broadcasting on both
+TEST(SubTensors, SubBroadcastGPU)
+{
+    // Create the tensors to add
+    Tensor A({4, 1}, Device::GPU);
+    Tensor B({1, 3}, Device::GPU);
+    // This when expanded goes from
+    /*
+    [1],
+    [2],
+    [3],
+    [4]
+    to 
+    [1, 1, 1],
+    [2, 2, 2],
+    [3, 2, 3],
+    [4, 4, 4]
+    */
+    vector<float> dataA = {1, 2, 3, 4};
+    //This when expanded goes from
+    /*
+    [5, 6, 7]
+    to
+    [5, 6, 7],
+    [5, 6, 7],
+    [5, 6, 7],
+    [5, 6, 7]
+    */
+    vector<float> dataB = {5, 6, 7};
+    size_t nBytesA = dataA.size() * sizeof(float);
+    size_t nBytesB = dataB.size() * sizeof(float);
+    A.storage()->copyFromHost(dataA.data(), nBytesA);
+    B.storage()->copyFromHost(dataB.data(), nBytesB);
+
+    // Get the difference in both directions
+    Tensor C1 = subTensors(A, B);
+    Tensor C2 = subTensors(B, A);
+    vector<float> dataC1(dataA.size() * dataB.size());
+    vector<float> dataC2(dataA.size() * dataB.size());
+    C1.storage()->copyToHost(dataC1.data(), nBytesA * nBytesB / sizeof(float));
+    C2.storage()->copyToHost(dataC2.data(), nBytesA * nBytesB / sizeof(float));
+    /*
+    [1, 1, 1],
+    [2, 2, 2],
+    [3, 3, 3],
+    [4, 4, 4]
+    +
+    [5, 6, 7],
+    [5, 6, 7],
+    [5, 6, 7],
+    [5, 6, 7]
+    */
+    vector<float> expected1 = {
+        -4, -5, -6,
+        -3, -4, -5,
+        -2, -3, -4,
+        -1, -2, -3
+    };
+    vector<float> expected2 = {
+        4, 5, 6,
+        3, 4, 5,
+        2, 3, 4,
+        1, 2, 3
+    };
+
+    EXPECT_EQ(dataC1, expected1);
+    EXPECT_EQ(dataC2, expected2);
+}
+
+
+// Tests that a large GPU subtraction is correct
+TEST(SubTensors, SubLargeGPU)
+{
+    // Create the two CPU tensors
+    int numel = 385;
+    vector<int64_t> shapeA = {5, 7, 11};
+    vector<int64_t> shapeB = {11};
+    Tensor A(shapeA, Device::CPU);
+    Tensor B(shapeB, Device::CPU);
+    size_t nBytesA = sizeof(float) * numel;
+    size_t nBytesB = sizeof(float) * 11;
+
+    // Fill the tensors with numbers
+    vector<float> dataA(numel);
+    vector<float> dataB(11);
+    for (int i = 0; i < numel; i++)
+    {
+        dataA[i] = float(i) / 4;
+    }
+    for (int i = 0; i < 11; i++)
+    {
+        dataB[i] = float(i) * 1000;
+    }
+    A.storage()->copyFromHost(dataA.data(), nBytesA);
+    B.storage()->copyFromHost(dataB.data(), nBytesB);
+
+    Tensor gpuA = A.toDevice();
+    Tensor gpuB = B.toDevice();
+
+    Tensor C = subTensors(A, B);
+    Tensor gpuC = subTensors(gpuA, gpuB);
+
+    vector<float> cData(numel);
+    vector<float> gpuCData(numel);
+    C.storage()->copyToHost(cData.data(), nBytesA);
+    gpuC.storage()->copyToHost(gpuCData.data(), nBytesA);
+    EXPECT_EQ(cData, gpuCData);
+}
+

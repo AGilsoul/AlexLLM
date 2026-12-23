@@ -178,15 +178,92 @@ Tensor addTensors(const Tensor& A, const Tensor& B)
         TensorStruct tenSum = sumTensor.makeTensorStruct();
         TensorStruct tenA = addA.makeTensorStruct();
         TensorStruct tenB = addB.makeTensorStruct();
-        gpuTensorAdd(
+        gpuTensorElemwiseOp(
             sumTensor.storage()->data(), 
             addA.storage()->data(),
             addB.storage()->data(),
             tenSum,
             tenA,
-            tenB
+            tenB,
+            Op::Add
         );
     }
     return sumTensor;
+}
+
+Tensor subTensors(const Tensor& A, const Tensor& B)
+{
+    if (A.storage()->device() != B.storage()->device())
+    {
+        throw invalid_argument("Tensors A and B are not on the same device, cannot add");
+    }
+
+    if (A.dType() != B.dType())
+    {
+        throw invalid_argument(string("Cannot subtract two tensors of type ") + dTypeToString(A.dType()) + " and " + dTypeToString(B.dType()));
+    }
+    
+    // First broadcast if necessary
+    vector<int64_t> broadShape = broadcastShape(A.shape(), B.shape());
+    Tensor subA = A.expand(broadShape);
+    Tensor subB = B.expand(broadShape);
+    // Now should have the same shape, just need to add!
+    Tensor difTensor(broadShape, subA.storage()->device(), subA.dType());
+    int nDim = int(broadShape.size());
+    int64_t numel = subA.numel();
+
+    if (difTensor.storage()->device() == Device::CPU)
+    {
+        switch(difTensor.dType())
+        {
+            case DataType::Float32:
+                elemWiseOp<float>(
+                    static_cast<float*>(difTensor.storage()->data()), 
+                    static_cast<const float*>(subA.storage()->data()), 
+                    static_cast<const float*>(subB.storage()->data()),
+                    broadShape,
+                    subA.strides(),
+                    subB.strides(),
+                    subA.offset(),
+                    subB.offset(),
+                    numel,
+                    nDim,
+                    [](float a, float b) { return a - b; }
+                );
+                break;
+            case DataType::Int32:
+                elemWiseOp<int32_t>(
+                    static_cast<int32_t*>(difTensor.storage()->data()), 
+                    static_cast<const int32_t*>(subA.storage()->data()), 
+                    static_cast<const int32_t*>(subB.storage()->data()),
+                    broadShape,
+                    subA.strides(),
+                    subB.strides(),
+                    subA.offset(),
+                    subB.offset(),
+                    numel,
+                    nDim,
+                    [](int32_t a, int32_t b) { return a - b; }
+                );
+                break;
+        }
+    }
+    else
+    {
+        // Make the TensorStructs
+        TensorStruct tenDif = difTensor.makeTensorStruct();
+        TensorStruct tenA = subA.makeTensorStruct();
+        TensorStruct tenB = subB.makeTensorStruct();
+        gpuTensorElemwiseOp(
+            difTensor.storage()->data(), 
+            subA.storage()->data(),
+            subB.storage()->data(),
+            tenDif,
+            tenA,
+            tenB,
+            Op::Sub
+        );
+    }
+    return difTensor;
 }
 

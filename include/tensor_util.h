@@ -24,3 +24,12 @@ std::vector<int64_t> broadcastShape(const vector<int64_t>& shapeA, const vector<
  * @return Tensor 
  */
 Tensor addTensors(const Tensor& A, const Tensor& B);
+
+/**
+ * @brief Computes the result of A - B
+ * 
+ * @param A Tensor A to subtract from
+ * @param B Tensor B to subtract
+ * @return Tensor 
+ */
+Tensor subTensors(const Tensor& A, const Tensor& B);
