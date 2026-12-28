@@ -85,6 +85,25 @@ static void elemWiseOp(T* dst, const T* srcA, const T* srcB, const vector<int64_
 
 // Actual callable functions
 
+
+int64_t tensorIdx(int64_t k, const vector<int64_t>& shape, const vector<int64_t>& strides, int startDim, int endDim, int64_t offset)
+{
+    if (0 <= startDim && startDim <= endDim && endDim <= int(shape.size()))
+    {
+        int64_t srcIndex = offset;
+        for (int64_t d = endDim - 1; d >= startDim; d--)
+        {
+            srcIndex += (k % shape[d]) * strides[d];
+            k /= shape[d];
+        }
+        return srcIndex;
+    }
+    else
+    {
+        throw invalid_argument(string("Cannot get tensor index with startDim ") + to_string(startDim) + " and " + to_string(endDim) + " with shape num dimensions " + to_string(shape.size()));
+    }
+}
+
 vector<int64_t> broadcastShape(const vector<int64_t>& shapeA, const vector<int64_t>& shapeB)
 {
     int nDimA = int(shapeA.size());
@@ -431,12 +450,15 @@ Tensor matMul(const Tensor& A, const Tensor& B)
         const vector<int64_t>& aStrides = broadA.strides();
         const vector<int64_t>& bStrides = broadB.strides();
         const vector<int64_t>& cStrides = C.strides();
+        const int64_t aOffset = broadA.offset();
+        const int64_t bOffset = broadB.offset();
+        const int64_t cOffset = C.offset();
         // for every batch
         for (int b = 0; b < numBatches; b++)
         {
-            int64_t batchIdxA = broadA.tensorIdx(b, 0, numBatchDims);
-            int64_t batchIdxB = broadB.tensorIdx(b, 0, numBatchDims);
-            int64_t batchIdxC = C.tensorIdx(b, 0, numBatchDims);
+            int64_t batchIdxA = tensorIdx(b, broadShapeA, aStrides, 0, numBatchDims, aOffset);
+            int64_t batchIdxB = tensorIdx(b, broadShapeB, bStrides, 0, numBatchDims, bOffset);
+            int64_t batchIdxC = tensorIdx(b, shapeC, cStrides, 0, numBatchDims, cOffset);
             // Multiply the matrices in the current batch of A and B
             // shapeC[nDim - 2] = shapeA[nDimA - 2]
             // shapeC[nDim - 1] = shapeB[nDimB - 1] 
@@ -469,3 +491,48 @@ Tensor matMul(const Tensor& A, const Tensor& B)
     return C;
 
 }
+
+Tensor sumDim(const Tensor& A, int dim, bool keepDim)
+{
+    const vector<int64_t>& aShape = A.shape();
+    const vector<int64_t>& aStrides = A.strides();
+    const int64_t aOffset = A.offset();
+    const float* aMem = static_cast<const float*>(A.storage()->data());
+    vector<int64_t> outShape;
+    // Compute shape will always have that dimension as 1
+    vector<int64_t> computeShape = aShape;
+    computeShape[dim] = 1;
+    // Get the shape for the output tensor
+    if (keepDim)
+    {
+        outShape = aShape;
+        outShape[dim] = 1;
+    }
+    else
+    {
+        outShape.reserve(aShape.size() - 1);
+        // Copy elements before skip_idx
+        outShape.insert(outShape.end(), aShape.begin(), aShape.begin() + dim);
+        // Copy elements after skip_idx
+        outShape.insert(outShape.end(), aShape.begin() + dim + 1, aShape.end());
+    }
+    Tensor sumTensor(outShape, A.storage()->device());
+    float* sumMem = static_cast<float*>(sumTensor.storage()->data());
+    int64_t dimLen = aShape[dim];
+    for (int i = 0; i < sumTensor.numel(); i++)
+    {
+        float outVal = 0;
+        // Get the index in based on the computeShape, but with A strides
+        int64_t baseIdx = tensorIdx(i, computeShape, aStrides, 0, computeShape.size(), aOffset);
+
+        // Now sum along dim!
+        for (int j = 0; j < dimLen; j++)
+        {
+            outVal += aMem[baseIdx + j * aStrides[dim]];
+        }
+        // This won't be out of order cus it was just made, so can index by i
+        sumMem[i] = outVal;
+    }
+    return sumTensor;
+}
+

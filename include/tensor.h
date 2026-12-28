@@ -131,18 +131,6 @@ class Tensor
         TensorStruct makeTensorStruct() const;
 
         /**
-         * @brief Gets the strided tensor index for an element
-         * 
-         * @param k Current unstrided index
-         * @param startDim First dimension to consider (inclusive) (left to right)
-         * @param endDim Last dimension to consider (non inclusive) (left to right)
-         * @param preOffset Optional offset to already include, if negative, will use the tensor's offset
-         * 
-         * @return int64_t
-         */
-        int64_t tensorIdx(int64_t k, int startDim, int endDim, int64_t preOffset = -1) const;
-
-        /**
          * @brief Loads a vector of data in read order into the Tensor memory
          * 
          * @param data Data to load

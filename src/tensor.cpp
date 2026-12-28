@@ -335,32 +335,6 @@ TensorStruct Tensor::makeTensorStruct() const
     return tenStruct;
 }
 
-int64_t Tensor::tensorIdx(int64_t k, int startDim, int endDim, int64_t preOffset) const
-{
-    if (0 <= startDim && startDim <= endDim && endDim <= int(this->shape_.size()))
-    {
-        int64_t srcIndex;
-        if (preOffset < 0)
-        {
-            srcIndex = this->offset_;
-        }
-        else
-        {
-            srcIndex = preOffset;
-        }
-        for (int64_t d = endDim - 1; d >= startDim; d--)
-        {
-            srcIndex += (k % this->shape_[d]) * this->strides_[d];
-            k /= this->shape_[d];
-        }
-        return srcIndex;
-    }
-    else
-    {
-        throw invalid_argument(string("Cannot get tensor index with startDim ") + to_string(startDim) + " and " + to_string(endDim) + " with shape num dimensions " + to_string(this->shape_.size()));
-    }
-}
-
 void Tensor::loadDataToMem(const vector<float>& data)
 {
     this->storage_->copyFromHost(data.data(), data.size() * sizeof(float));

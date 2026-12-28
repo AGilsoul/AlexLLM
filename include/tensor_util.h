@@ -8,6 +8,20 @@
 
 
 /**
+ * @brief Gets the strided tensor index for an element
+ * 
+ * @param k Current unstrided index
+ * @param shape Tensor shapes to use
+ * @param strides Tensor strides to use
+ * @param startDim First dimension to consider (inclusive) (left to right)
+ * @param endDim Last dimension to consider (non inclusive) (left to right)
+ * @param preOffset Optional offset to already include, if negative, will use the tensor's offset
+ * 
+ * @return int64_t
+ */
+int64_t tensorIdx(int64_t k, const vector<int64_t>& shape, const vector<int64_t>& strides, int startDim, int endDim, int64_t preOffset = -1);
+
+/**
  * @brief Computes the shape necessary to broadcast A and B
  * 
  * @param shapeA Shape vector A
@@ -71,3 +85,13 @@ Tensor divTensors(const Tensor& A, const Tensor& B);
  */
 Tensor matMul(const Tensor& A, const Tensor& B);
 
+
+/**
+ * @brief Sums all the entries in a tensor along a dimension
+ * 
+ * @param A Tensor to sum dimension of
+ * @param dim Dimension to sum
+ * @param keepDim If true, keeps the dimension in the shape with a value of 1
+ * @return Tensor 
+ */
+Tensor sumDim(const Tensor& A, int dim, bool keepDim = false);
