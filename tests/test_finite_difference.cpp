@@ -76,7 +76,7 @@ static double testLoss(Tensor A, Tensor lossWeights)
  * @param op Operation to perform
  * @param opGrad Gradient of the operation to perform
  */
-static void elemWiseGradTest(vector<int64_t> shapeA, vector<int64_t> shapeB, function<Tensor(Tensor, Tensor)> op, function<OpGrads(Tensor, Tensor, Tensor)> opGrad)
+static void binaryOpGradTest(vector<int64_t> shapeA, vector<int64_t> shapeB, function<Tensor(Tensor, Tensor)> op, function<OpGrads(Tensor, Tensor, Tensor)> opGrad)
 {
     Tensor A = randomTensor(shapeA, -1, 1, Device::CPU);
     Tensor B = randomTensor(shapeB, -1, 1, Device::CPU);
@@ -120,12 +120,55 @@ static void elemWiseGradTest(vector<int64_t> shapeA, vector<int64_t> shapeB, fun
 }
 
 
-// Tests that element-wise operations get their gradients calculated correctly
+// Tests that element-wise additons get their gradients calculated correctly
 TEST(TestElemWiseGradients, AddTensors) 
 {
-    elemWiseGradTest({4, 3}, {4, 3}, addTensors, addTensors_grad);
-    elemWiseGradTest({4, 3}, {3}, addTensors, addTensors_grad);
-    elemWiseGradTest({4, 3}, {1, 3}, addTensors, addTensors_grad);
-    elemWiseGradTest({3}, {4, 3}, addTensors, addTensors_grad);
-    elemWiseGradTest({1, 3}, {4, 3}, addTensors, addTensors_grad);
+    binaryOpGradTest({4, 3}, {4, 3}, addTensors, addTensors_grad);
+    binaryOpGradTest({4, 3}, {3}, addTensors, addTensors_grad);
+    binaryOpGradTest({4, 3}, {1, 3}, addTensors, addTensors_grad);
+    binaryOpGradTest({4, 1}, {1, 3}, addTensors, addTensors_grad);
+    binaryOpGradTest({3}, {4, 3}, addTensors, addTensors_grad);
+    binaryOpGradTest({1, 3}, {4, 3}, addTensors, addTensors_grad);
+}
+
+// Tests that element-wise subtractions get their gradients calculated correctly
+TEST(TestElemWiseGradients, SubTensors) 
+{
+    binaryOpGradTest({4, 3}, {4, 3}, subTensors, subTensors_grad);
+    binaryOpGradTest({4, 3}, {3}, subTensors, subTensors_grad);
+    binaryOpGradTest({4, 3}, {1, 3}, subTensors, subTensors_grad);
+    binaryOpGradTest({4, 1}, {1, 3}, subTensors, subTensors_grad);
+    binaryOpGradTest({3}, {4, 3}, subTensors, subTensors_grad);
+    binaryOpGradTest({1, 3}, {4, 3}, subTensors, subTensors_grad);
+}
+
+// Tests that element-wise multiplications get their gradients calculated correctly
+TEST(TestElemWiseGradients, MulTensors) 
+{
+    binaryOpGradTest({4, 3}, {4, 3}, mulTensors, mulTensors_grad);
+    binaryOpGradTest({4, 3}, {3}, mulTensors, mulTensors_grad);
+    binaryOpGradTest({4, 3}, {1, 3}, mulTensors, mulTensors_grad);
+    binaryOpGradTest({4, 1}, {1, 3}, mulTensors, mulTensors_grad);
+    binaryOpGradTest({3}, {4, 3}, mulTensors, mulTensors_grad);
+    binaryOpGradTest({1, 3}, {4, 3}, mulTensors, mulTensors_grad);
+}
+
+// Tests that element-wise division get their gradients calculated correctly
+TEST(TestElemWiseGradients, DivTensors) 
+{
+    binaryOpGradTest({4, 3}, {4, 3}, divTensors, divTensors_grad);
+    binaryOpGradTest({4, 3}, {3}, divTensors, divTensors_grad);
+    binaryOpGradTest({4, 3}, {1, 3}, divTensors, divTensors_grad);
+    binaryOpGradTest({4, 1}, {1, 3}, divTensors, divTensors_grad);
+    binaryOpGradTest({3}, {4, 3}, divTensors, divTensors_grad);
+    binaryOpGradTest({1, 3}, {4, 3}, divTensors, divTensors_grad);
+}
+
+// Tests that matrix multiplication gradients are calculated correctly
+TEST(TestMatmulGradients, MatmulTest)
+{
+    binaryOpGradTest({2, 3}, {3, 4}, matMul, matMul_grad);
+    binaryOpGradTest({2, 5, 3}, {3, 4}, matMul, matMul_grad);
+    binaryOpGradTest({2, 5, 3}, {2, 3, 4}, matMul, matMul_grad);
+    binaryOpGradTest({5, 3}, {2, 3, 4}, matMul, matMul_grad);
 }
