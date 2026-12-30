@@ -158,7 +158,7 @@ vector<int64_t> broadcastShape(const vector<int64_t>& shapeA, const vector<int64
     return newShape;
 }
 
-Tensor sumToShape(Tensor grad, const vector<int64_t>& shape)
+Tensor sumToShape(const Tensor& grad, const vector<int64_t>& shape)
 {
     Tensor outTen = grad;
     vector<int64_t> gradShape = outTen.shape();
@@ -269,6 +269,13 @@ Tensor addTensors(const Tensor& A, const Tensor& B)
     return C;
 }
 
+OpGrads addTensors_grad(const Tensor& grad, const Tensor& A, const Tensor& B)
+{
+    Tensor dA = sumToShape(grad, A.shape());
+    Tensor dB = sumToShape(grad, B.shape());
+    return OpGrads{dA, dB};
+}
+
 Tensor subTensors(const Tensor& A, const Tensor& B)
 {
     tensorCompatCheck(A, B);
@@ -315,6 +322,13 @@ Tensor subTensors(const Tensor& A, const Tensor& B)
         );
     }
     return C;
+}
+
+OpGrads subTensors_grad(const Tensor& grad, const Tensor& A, const Tensor& B)
+{
+    Tensor dA = sumToShape(grad, A.shape());
+    Tensor dB = sumToShape(scalarMultTensor(-1, grad), B.shape());
+    return OpGrads{dA, dB};
 }
 
 Tensor mulTensors(const Tensor& A, const Tensor& B)
@@ -365,6 +379,13 @@ Tensor mulTensors(const Tensor& A, const Tensor& B)
     return C;
 }
 
+OpGrads mulTensors_grad(const Tensor& grad, const Tensor& A, const Tensor& B)
+{
+    Tensor dA = sumToShape(mulTensors(grad, B), A.shape());
+    Tensor dB = sumToShape(mulTensors(grad, A), B.shape());
+    return OpGrads{dA, dB};
+}
+
 Tensor divTensors(const Tensor& A, const Tensor& B)
 {
     tensorCompatCheck(A, B);
@@ -411,6 +432,13 @@ Tensor divTensors(const Tensor& A, const Tensor& B)
         );
     }
     return C;
+}
+
+OpGrads divTensors_grad(const Tensor& grad, const Tensor& A, const Tensor& B)
+{
+    Tensor dA = sumToShape(divTensors(grad, B), A.shape());
+    Tensor dB = sumToShape(divTensors(mulTensors(scalarMultTensor(-1, grad), A), mulTensors(B, B)), B.shape());
+    return OpGrads{dA, dB};
 }
 
 Tensor matMul(const Tensor& A, const Tensor& B)
@@ -516,6 +544,13 @@ Tensor matMul(const Tensor& A, const Tensor& B)
     }
     return C;
 
+}
+
+OpGrads matMul_grad(const Tensor& grad, const Tensor& A, const Tensor& B)
+{
+    Tensor dA = matMul(grad, B.transpose(-1, -2));
+    Tensor dB = matMul(A.transpose(-1, -2), grad);
+    return OpGrads{dA, dB};
 }
 
 Tensor sumDim(const Tensor& A, int dim, bool keepDim)

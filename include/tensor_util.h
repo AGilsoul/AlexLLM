@@ -7,6 +7,12 @@
 #include "tensor_kernels.h"
 
 
+struct OpGrads
+{
+    Tensor dA;
+    Tensor dB;
+};
+
 /**
  * @brief Gets the strided tensor index for an element
  * 
@@ -37,7 +43,7 @@ std::vector<int64_t> broadcastShape(const vector<int64_t>& shapeA, const vector<
  * @param shape Shape of input to sum grad to
  * @return Tensor 
  */
-Tensor sumToShape(Tensor grad, const vector<int64_t>& shape);
+Tensor sumToShape(const Tensor& grad, const vector<int64_t>& shape);
 
 /**
  * @brief Multiplies a tensor by a scalar
@@ -58,6 +64,17 @@ Tensor scalarMultTensor(float x, const Tensor& A);
 Tensor addTensors(const Tensor& A, const Tensor& B);
 
 /**
+ * @brief Returns the gradients w.r.t A and B of A + B
+ * 
+ * @param grad Current backprop gradient
+ * @param A Input tensor A
+ * @param B Input tensor B
+ * @return OpGrads 
+ */
+OpGrads addTensors_grad(const Tensor& grad, const Tensor& A, const Tensor& B);
+
+
+/**
  * @brief Computes the result of A - B
  * 
  * @param A Tensor A to subtract from
@@ -66,6 +83,15 @@ Tensor addTensors(const Tensor& A, const Tensor& B);
  */
 Tensor subTensors(const Tensor& A, const Tensor& B);
 
+/**
+ * @brief Computes the gradient of A - B
+ * 
+ * @param grad Backpropped gradient
+ * @param A Tensor A to subtract from
+ * @param B Tensor B to subtrac
+ * @return OpGrads 
+ */
+OpGrads subTensors_grad(const Tensor& grad, const Tensor& A, const Tensor& B);
 
 /**
  * @brief Computes the result of A * B
@@ -77,6 +103,17 @@ Tensor subTensors(const Tensor& A, const Tensor& B);
 Tensor mulTensors(const Tensor& A, const Tensor& B);
 
 /**
+ * @brief Compute the gradient of A * B
+ * 
+ * @param grad Backpropped gradient
+ * @param A Tensor A to be multiplied
+ * @param B Tensor B to multiply
+ * @return OpGrads 
+ */
+OpGrads mulTensors_grad(const Tensor& grad, const Tensor& A, const Tensor& B);
+
+
+/**
  * @brief Computes the result of A / B
  * 
  * @param A Tensor A to divide
@@ -84,6 +121,16 @@ Tensor mulTensors(const Tensor& A, const Tensor& B);
  * @return Tensor 
  */
 Tensor divTensors(const Tensor& A, const Tensor& B);
+
+/**
+ * @brief Computes the gradient of A / B
+ * 
+ * @param grad Backpropped gradient
+ * @param A Tensor A to divide
+ * @param B Tensor B to divide by
+ * @return OpGrads 
+ */
+OpGrads divTensors_grad(const Tensor& grad, const Tensor& A, const Tensor& B);
 
 /**
  * @brief Matrix multiplication of tensors A and B. Assumes the last two dimensions are the matrices, and leading dimensions are batches
@@ -94,6 +141,15 @@ Tensor divTensors(const Tensor& A, const Tensor& B);
  */
 Tensor matMul(const Tensor& A, const Tensor& B);
 
+/**
+ * @brief Gradient of matrix multiplication of A and B
+ * 
+ * @param grad Backpropped gradient
+ * @param A Tensor A to multiply
+ * @param B Tensor B to multiply
+ * @return OpGrads
+ */
+OpGrads matMul_grad(const Tensor& grad, const Tensor& A, const Tensor& B);
 
 /**
  * @brief Sums all the entries in a tensor along a dimension
