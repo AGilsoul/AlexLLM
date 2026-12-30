@@ -273,6 +273,49 @@ __global__ void gpuReLU_grad_kernel(float* dstGradA, const float* grad, const fl
     }
 }
 
+/**
+ * @brief Kernel for Softmax
+ * 
+ * @param dstC Destination memory C
+ * @param srcA Source memory A
+ * @param tenC TensorStruct C
+ * @param tenA TensorStruct As
+ * @param rowSize Size of rows
+ * @param numRows Number of rows
+ */
+__global__ void gpuSoftmax_kernel(float* dstC, const float* srcA, TensorStruct tenC, TensorStruct tenA, int64_t rowSize, int64_t numRows)
+{
+    // Get the element we are copying, convert to int64_t to avoid overflow
+    int64_t k = int64_t(blockIdx.x) * blockDim.x + threadIdx.x;
+    if (k >= tenC.numel) return;
+
+    int64_t idxA = tensorIdx(k, tenA, tenA);
+    dstC[k] = fmaxf(srcA[idxA], float(0));
+
+
+    // Get the starting index of the first element in the row
+    int64_t startIdx = tensorIdx(k, tenA, tenA);
+    float rowMax = -FLT_MAX;
+    
+    for (int64_t j = 0; j < rowSize; j++)
+    {
+        rowMax = max(rowMax, srcA[startIdx + j * tenA.strides[tenA.nDim - 1]]);
+    }
+
+    float rowSum = 0;
+    for (int64_t j = 0; j < rowSize; j++)
+    {
+        // C will always have last stride of 1, we just made it
+        dstC[k * rowSize + j] = exp(srcA[startIdx + j * tenA.strides[tenA.nDim - 1]] - rowMax);
+        rowSum += dstC[k * rowSize + j];
+    }
+    
+    for (int64_t j = 0; j < rowSize; j++)
+    {
+        dstC[k * rowSize + j] /= rowSum;
+    }
+
+}
 
 // Callable functions
 
@@ -425,6 +468,29 @@ void gpuReLU_grad(float* dstGradA, const float* srcGrad, const float* srcA, Tens
         tenGrad, 
         tenA
     );
-    cudaFuncStatus(cudaGetLastError(), "Tensor gpuTensorReLU");
+    cudaFuncStatus(cudaGetLastError(), "Tensor gpuTensorReLU_grad");
 }
 
+
+
+void gpuSoftmax(float* dstC, const float* srcA, TensorStruct tenC, TensorStruct tenA)
+{
+    if (tenC.numel == 0)
+    {
+        return;
+    }
+    int blockSize = 256;
+    int64_t rowSize = tenA.shape[tenA.nDim - 1];
+    int64_t numRows = tenA.numel / rowSize;
+    int numBlocks = int((numRows + blockSize - 1) / blockSize);
+
+    gpuSoftmax_kernel<<<numBlocks, blockSize>>>(
+        dstC, 
+        srcA,
+        tenC, 
+        tenA,
+        rowSize, 
+        numRows
+    );
+    cudaFuncStatus(cudaGetLastError(), "Tensor gpuTensorSoftmax");
+}

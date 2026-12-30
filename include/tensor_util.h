@@ -178,3 +178,20 @@ Tensor ReLU(const Tensor& A);
  * @return Tensor
  */
 Tensor ReLU_grad(const Tensor& grad, const Tensor& A);
+
+/**
+ * @brief Softmax activation function
+ * 
+ * @param A Input tensor A
+ * @return Tensor 
+ */
+Tensor softmax(const Tensor& A);
+
+/**
+ * @brief Gradient of softmax activation
+ * 
+ * @param grad Backpropped gradient
+ * @param A Input tensor A
+ * @return Tensor 
+ */
+Tensor softmax_grad(const Tensor& grad, const Tensor& A);

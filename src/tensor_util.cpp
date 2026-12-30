@@ -3,6 +3,7 @@
 #include <string>
 #include <functional>
 #include <cmath>
+#include <cfloat>
 #include "cuda_util.h"
 #include "tensor_util.h"
 #include "tensor.h"
@@ -11,6 +12,7 @@
 
 using std::string;
 using std::max;
+using std::exp;
 using std::invalid_argument;
 using std::vector;
 using std::to_string;
@@ -681,4 +683,69 @@ Tensor ReLU_grad(const Tensor& grad, const Tensor& A)
         gpuReLU_grad(memGradA, memGrad, memA, tenGradA, tenGrad, tenA);
     }
     return dA;
+}
+
+
+
+Tensor softmax(const Tensor& A)
+{
+    vector<int64_t> shapeA = A.shape();
+    vector<int64_t> stridesA = A.strides();
+    int nDim = int(shapeA.size());
+    // Columns per row
+    int64_t rowSize = shapeA[nDim - 1];
+    if (nDim == 0 || rowSize <= 0)
+    {
+        throw invalid_argument(string("Cannot perform softmax on tensor with shape ") + vectorInt64ToString(shapeA));
+    }
+
+    Tensor C(shapeA, A.storage()->device());
+
+    const float* memA = static_cast<const float*>(A.storage()->data());
+    float* memC = static_cast<float*>(C.storage()->data());
+
+    if (A.storage()->device() == Device::CPU)
+    {
+        // Total number of rows
+        int64_t numRows = A.numel() / rowSize;
+        int64_t offsetA = A.offset();
+        // Only do this along the last dimension of the tensor (for every row)
+        for (int64_t i = 0; i < numRows; i++)
+        {
+            // Get the starting index of the first element in the row
+            int64_t startIdx = tensorIdx(i, shapeA, stridesA, 0, nDim - 1, offsetA);
+            float rowMax = -FLT_MAX;
+            
+            for (int64_t j = 0; j < rowSize; j++)
+            {
+                rowMax = max(rowMax, memA[startIdx + j * stridesA[nDim - 1]]);
+            }
+
+            float rowSum = 0;
+            for (int64_t j = 0; j < rowSize; j++)
+            {
+                // C will always have last stride of 1, we just made it
+                memC[i * rowSize + j] = exp(memA[startIdx + j * stridesA[nDim - 1]] - rowMax);
+                rowSum += memC[i * rowSize + j];
+            }
+            
+            for (int64_t j = 0; j < rowSize; j++)
+            {
+                memC[i * rowSize + j] /= rowSum;
+            }
+        }
+    }
+    else
+    {
+        TensorStruct tenC = C.makeTensorStruct();
+        TensorStruct tenA = A.makeTensorStruct();
+        gpuSoftmax(memC, memA, tenC, tenA);
+    }
+    return C;
+}
+
+
+Tensor softmax_grad(const Tensor& grad, const Tensor& A)
+{
+    return A.toHost();
 }

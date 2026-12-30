@@ -1748,3 +1748,78 @@ TEST(TensorSumShape, SimpleGPUTests)
     EXPECT_THROW(sumToShape(grad1, invShape), invalid_argument);
 }
 
+// Tests that ReLU activation function works on the CPU
+TEST(TensorActivations, ReLUTestCPU)
+{
+    float tol = 1e-5;
+    Tensor A({2, 2, 3}, Device::CPU);
+    vector<float> dataA = {1, 2, 3, 3, 1, -1, 0, 0, 0, 1000, -1001, 1002};
+    vector<float> expected = {1, 2, 3, 3, 1, 0, 0, 0, 0, 1000, 0, 1002};
+    A.loadDataToMem(dataA);
+    Tensor C = ReLU(A);
+    vector<float> dataC = C.loadDataFromMem();
+
+    for (int i = 0; i < int(expected.size()); i++)
+    {
+        EXPECT_NEAR(expected[0], dataC[0], tol);
+    }
+}
+
+// Tests that ReLU activation function works on the CPU
+TEST(TensorActivations, ReLUTestGPU)
+{
+    float tol = 1e-5;
+    Tensor A({2, 2, 3}, Device::CPU);
+    Tensor gpuA({2, 2, 3}, Device::GPU);
+    vector<float> dataA = {1, 2, 3, 3, 1, -1, 0, 0, 0, 1000, -1001, 1002};
+    A.loadDataToMem(dataA);
+    gpuA.loadDataToMem(dataA);
+    Tensor C = ReLU(A);
+    Tensor gpuC = ReLU(gpuA);
+    vector<float> dataC = C.loadDataFromMem();
+    vector<float> dataGPUC = gpuC.loadDataFromMem();
+
+    for (int i = 0; i < int(dataC.size()); i++)
+    {
+        EXPECT_NEAR(dataGPUC[0], dataC[0], tol);
+    }
+}
+
+// Tests that softmax activation function works on the CPU
+TEST(TensorActivations, SoftmaxTestCPU)
+{
+    float tol = 1e-5;
+    Tensor A({2, 2, 3}, Device::CPU);
+    vector<float> dataA = {1, 2, 3, 3, 1, -1, 0, 0, 0, 1000, 1001, 1002};
+    vector<float> expected = {0.0900306, 0.2447285, 0.6652410, 0.8668133, 0.1173104, 0.0158762, 0.3333333, 0.3333333, 0.3333333, 0.0900306, 0.2447285, 0.6652410};
+    A.loadDataToMem(dataA);
+    Tensor C = softmax(A);
+    vector<float> dataC = C.loadDataFromMem();
+
+    for (int i = 0; i < int(expected.size()); i++)
+    {
+        EXPECT_NEAR(expected[0], dataC[0], tol);
+    }
+}
+
+// Tests that softmax activation function works on the GPU
+TEST(TensorActivations, SoftmaxTestGPU)
+{
+    float tol = 1e-5;
+    Tensor A({2, 2, 3}, Device::CPU);
+    Tensor gpuA({2, 2, 3}, Device::GPU);
+    vector<float> dataA = {1, 2, 3, 3, 1, -1, 0, 0, 0, 1000, 1001, 1002};
+    vector<float> expected = {0.0900306, 0.2447285, 0.6652410, 0.8668133, 0.1173104, 0.0158762, 0.3333333, 0.3333333, 0.3333333, 0.0900306, 0.2447285, 0.6652410};
+    A.loadDataToMem(dataA);
+    gpuA.loadDataToMem(dataA);
+    Tensor C = softmax(A);
+    Tensor gpuC = softmax(gpuA);
+    vector<float> dataC = C.loadDataFromMem();
+    vector<float> dataGPUC = gpuC.loadDataFromMem();
+
+    for (int i = 0; i < int(expected.size()); i++)
+    {
+        EXPECT_NEAR(dataGPUC[0], dataC[0], tol);
+    }
+}
+

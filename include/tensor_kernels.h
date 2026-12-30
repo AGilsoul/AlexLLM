@@ -108,3 +108,25 @@ void gpuReLU(float* dstC, const float* srcA, TensorStruct tenC, TensorStruct ten
  * @param tenA TensorStruct A
  */
 void gpuReLU_grad(float* dstGradA, const float* srcGrad, const float* srcA, TensorStruct tenGradA, TensorStruct tenGrad, TensorStruct tenA);
+
+/**
+ * @brief Softmax activation function
+ * 
+ * @param dstC Destination memory C
+ * @param srcA Source memory A
+ * @param tenC TensorStruct C
+ * @param tenA TensorStruct A
+ */
+void gpuSoftmax(float* dstC, const float* srcA, TensorStruct tenC, TensorStruct tenA);
+
+/**
+ * @brief Gradient of softmax activation
+ * 
+ * @param dstGradA Destination memory dA
+ * @param srcGrad Source memory gradient
+ * @param srcA Source memory A
+ * @param tenGradA TensorStruct dA
+ * @param tenGrad TensorStruct gradient
+ * @param tenA TensorStruct A
+ */
+void gpuSoftmax_grad(float* dstGradA, const float* srcGrad, const float* srcA, TensorStruct tenGradA, TensorStruct tenGrad, TensorStruct tenA);
