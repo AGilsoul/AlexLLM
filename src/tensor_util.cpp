@@ -1,6 +1,7 @@
 #include <stdexcept>
 #include <algorithm>
 #include <string>
+#include <functional>
 #include "cuda_util.h"
 #include "tensor_util.h"
 #include "tensor.h"
@@ -13,6 +14,7 @@ using std::invalid_argument;
 using std::vector;
 using std::to_string;
 using std::copy;
+using std::function;
 
 
 // HELPERS
@@ -47,7 +49,6 @@ static void scalarMultTensorCPU(float x, T* dst, const T* src, const vector<int6
  * @brief Performs the loop to get the result of the specified operation on all elements
  * 
  * @tparam T 
- * @tparam Func
  * @param dst 
  * @param srcA 
  * @param srcB 
@@ -60,8 +61,8 @@ static void scalarMultTensorCPU(float x, T* dst, const T* src, const vector<int6
  * @param nDim 
  * @param op Function to perform on the source values
  */
-template<typename T, typename Func>
-static void elemWiseOp(T* dst, const T* srcA, const T* srcB, const vector<int64_t>& shapes, const vector<int64_t>& stridesA, const vector<int64_t>& stridesB, int64_t offsetA, int64_t offsetB, int64_t numel, int nDim, Func op)
+template<typename T>
+static void elemWiseOp(T* dst, const T* srcA, const T* srcB, const vector<int64_t>& shapes, const vector<int64_t>& stridesA, const vector<int64_t>& stridesB, int64_t offsetA, int64_t offsetB, int64_t numel, int nDim, function<float(float, float)> op)
 {
     for (int64_t k = 0; k < numel; k++)
     {
