@@ -158,6 +158,32 @@ vector<int64_t> broadcastShape(const vector<int64_t>& shapeA, const vector<int64
     return newShape;
 }
 
+Tensor sumToShape(Tensor grad, const vector<int64_t>& shape)
+{
+    Tensor outTen = grad;
+    vector<int64_t> gradShape = outTen.shape();
+    if (broadcastShape(shape, gradShape) != gradShape)
+    {
+        throw invalid_argument("Gradient shape is not a valid broadcast of input shape.");
+    }
+    int nGradDim = int(gradShape.size());
+    int nInDim = int(shape.size());
+    for (int d = 0; d < nGradDim; d++)
+    {
+        int gradDim = nGradDim - d - 1;
+        int inDim = nInDim - d - 1;
+        if (inDim < 0)
+        {
+            outTen = sumDim(outTen, gradDim, false);
+        }
+        else if (gradShape[gradDim] != shape[inDim] && shape[inDim] == 1)
+        {
+            outTen = sumDim(outTen, gradDim, true);
+        }
+    }
+    return outTen;
+}
+
 
 Tensor scalarMultTensor(float x, const Tensor& A)
 {   
@@ -495,6 +521,10 @@ Tensor matMul(const Tensor& A, const Tensor& B)
 Tensor sumDim(const Tensor& A, int dim, bool keepDim)
 {
     const vector<int64_t>& aShape = A.shape();
+    if (dim < 0)
+    {
+        dim += int(A.shape().size());
+    }
     if (0 > dim || dim >= int(aShape.size()))
     {
         throw invalid_argument(string("Dim ") + to_string(dim) + " out of bounds for number of dims " + to_string(aShape.size()));

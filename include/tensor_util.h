@@ -31,6 +31,15 @@ int64_t tensorIdx(int64_t k, const vector<int64_t>& shape, const vector<int64_t>
 std::vector<int64_t> broadcastShape(const vector<int64_t>& shapeA, const vector<int64_t>& shapeB);
 
 /**
+ * @brief Sums extra leading dimensions in grad to get the result shape
+ * 
+ * @param grad Backpropagated gradient
+ * @param shape Shape of input to sum grad to
+ * @return Tensor 
+ */
+Tensor sumToShape(Tensor grad, const vector<int64_t>& shape);
+
+/**
  * @brief Multiplies a tensor by a scalar
  * 
  * @param x Scalar to multiply by

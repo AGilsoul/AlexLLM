@@ -1352,6 +1352,97 @@ TEST(TensorSumDim, SumDimKeepDimMatrixToVectorCPU)
     EXPECT_EQ(CDim1.shape(), vector<int64_t>({2, 1}));
 }
 
+// Tests that summing a tensor with 3 dimensions works
+TEST(TensorSumDim, Sum3DimNoKeepDimMatrixToVectorCPU)
+{
+    Tensor A({2, 2, 3}, Device::CPU);
+    vector<float> dataA = 
+    {
+        1, 2, 3, 
+        4, 5, 6, 
+        
+        7, 8, 9, 
+        10, 11, 12
+    };
+    A.loadDataToMem(dataA);
+    vector<float> expectedDim0 = 
+    {
+        8, 10, 12, 
+        14, 16, 18
+    };
+    vector<float> expectedDim1 = 
+    {
+        5, 7, 9,
+        17, 19, 21
+    };
+    vector<float> expectedDim2 = 
+    {
+        6,
+        15,
+        24,
+        33
+    };
+
+    Tensor CDim0 = sumDim(A, 0);
+    Tensor CDim1 = sumDim(A, 1);
+    Tensor CDim2 = sumDim(A, 2);
+    vector<float> dataC0 = CDim0.loadDataFromMem();
+    vector<float> dataC1 = CDim1.loadDataFromMem();
+    vector<float> dataC2 = CDim2.loadDataFromMem();
+
+    EXPECT_EQ(expectedDim0, dataC0);
+    EXPECT_EQ(expectedDim1, dataC1);
+    EXPECT_EQ(expectedDim2, dataC2);
+    EXPECT_EQ(CDim0.shape(), vector<int64_t>({2, 3}));
+    EXPECT_EQ(CDim1.shape(), vector<int64_t>({2, 3}));
+    EXPECT_EQ(CDim2.shape(), vector<int64_t>({2, 2}));
+}
+
+// Tests that summing a 3 dim tensor along a dimension works as intended with keepdim true
+TEST(TensorSumDim, Sum3DimKeepDimMatrixToVectorCPU)
+{
+    Tensor A({2, 2, 3}, Device::CPU);
+    vector<float> dataA = 
+    {
+        1, 2, 3, 
+        4, 5, 6, 
+        
+        7, 8, 9, 
+        10, 11, 12
+    };
+    A.loadDataToMem(dataA);
+    vector<float> expectedDim0 = 
+    {
+        8, 10, 12, 
+        14, 16, 18
+    };
+    vector<float> expectedDim1 = 
+    {
+        5, 7, 9,
+        17, 19, 21
+    };
+    vector<float> expectedDim2 = 
+    {
+        6,
+        15,
+        24,
+        33
+    };
+
+    Tensor CDim0 = sumDim(A, 0, true);
+    Tensor CDim1 = sumDim(A, 1, true);
+    Tensor CDim2 = sumDim(A, 2, true);
+    vector<float> dataC0 = CDim0.loadDataFromMem();
+    vector<float> dataC1 = CDim1.loadDataFromMem();
+    vector<float> dataC2 = CDim2.loadDataFromMem();
+
+    EXPECT_EQ(expectedDim0, dataC0);
+    EXPECT_EQ(expectedDim1, dataC1);
+    EXPECT_EQ(expectedDim2, dataC2);
+    EXPECT_EQ(CDim0.shape(), vector<int64_t>({1, 2, 3}));
+    EXPECT_EQ(CDim1.shape(), vector<int64_t>({2, 1, 3}));
+    EXPECT_EQ(CDim2.shape(), vector<int64_t>({2, 2, 1}));
+}
 
 // Tests that summing a tensor along a dimension works as intended
 TEST(TensorSumDim, SumDimNoKeepDimMatrixToVectorGPU)
@@ -1392,3 +1483,268 @@ TEST(TensorSumDim, SumDimKeepDimMatrixToVectorGPU)
     EXPECT_EQ(CDim0.shape(), vector<int64_t>({1, 3}));
     EXPECT_EQ(CDim1.shape(), vector<int64_t>({2, 1}));
 }
+
+
+// Tests that summing a tensor with 3 dimensions works
+TEST(TensorSumDim, Sum3DimNoKeepDimMatrixToVectorGPU)
+{
+    Tensor A({2, 2, 3}, Device::GPU);
+    vector<float> dataA = 
+    {
+        1, 2, 3, 
+        4, 5, 6, 
+        
+        7, 8, 9, 
+        10, 11, 12
+    };
+    A.loadDataToMem(dataA);
+    vector<float> expectedDim0 = 
+    {
+        8, 10, 12, 
+        14, 16, 18
+    };
+    vector<float> expectedDim1 = 
+    {
+        5, 7, 9,
+        17, 19, 21
+    };
+    vector<float> expectedDim2 = 
+    {
+        6,
+        15,
+        24,
+        33
+    };
+
+    Tensor CDim0 = sumDim(A, 0);
+    Tensor CDim1 = sumDim(A, 1);
+    Tensor CDim2 = sumDim(A, 2);
+    vector<float> dataC0 = CDim0.loadDataFromMem();
+    vector<float> dataC1 = CDim1.loadDataFromMem();
+    vector<float> dataC2 = CDim2.loadDataFromMem();
+
+    EXPECT_EQ(expectedDim0, dataC0);
+    EXPECT_EQ(expectedDim1, dataC1);
+    EXPECT_EQ(expectedDim2, dataC2);
+    EXPECT_EQ(CDim0.shape(), vector<int64_t>({2, 3}));
+    EXPECT_EQ(CDim1.shape(), vector<int64_t>({2, 3}));
+    EXPECT_EQ(CDim2.shape(), vector<int64_t>({2, 2}));
+}
+
+// Tests that summing a 3 dim tensor along a dimension works as intended with keepdim true
+TEST(TensorSumDim, Sum3DimKeepDimMatrixToVectorGPU)
+{
+    Tensor A({2, 2, 3}, Device::GPU);
+    vector<float> dataA = 
+    {
+        1, 2, 3, 
+        4, 5, 6, 
+        
+        7, 8, 9, 
+        10, 11, 12
+    };
+    A.loadDataToMem(dataA);
+    vector<float> expectedDim0 = 
+    {
+        8, 10, 12, 
+        14, 16, 18
+    };
+    vector<float> expectedDim1 = 
+    {
+        5, 7, 9,
+        17, 19, 21
+    };
+    vector<float> expectedDim2 = 
+    {
+        6,
+        15,
+        24,
+        33
+    };
+
+    Tensor CDim0 = sumDim(A, 0, true);
+    Tensor CDim1 = sumDim(A, 1, true);
+    Tensor CDim2 = sumDim(A, 2, true);
+    vector<float> dataC0 = CDim0.loadDataFromMem();
+    vector<float> dataC1 = CDim1.loadDataFromMem();
+    vector<float> dataC2 = CDim2.loadDataFromMem();
+
+    EXPECT_EQ(expectedDim0, dataC0);
+    EXPECT_EQ(expectedDim1, dataC1);
+    EXPECT_EQ(expectedDim2, dataC2);
+    EXPECT_EQ(CDim0.shape(), vector<int64_t>({1, 2, 3}));
+    EXPECT_EQ(CDim1.shape(), vector<int64_t>({2, 1, 3}));
+    EXPECT_EQ(CDim2.shape(), vector<int64_t>({2, 2, 1}));
+}
+
+// Tests that summing with negative indices works
+TEST(TensorSumDim, Sum3DimNegativeIndex)
+{
+    Tensor A({2, 2, 3}, Device::CPU);
+    vector<float> dataA = 
+    {
+        1, 2, 3, 
+        4, 5, 6, 
+        
+        7, 8, 9, 
+        10, 11, 12
+    };
+    A.loadDataToMem(dataA);
+    vector<float> expectedDim0 = 
+    {
+        8, 10, 12, 
+        14, 16, 18
+    };
+    vector<float> expectedDim1 = 
+    {
+        5, 7, 9,
+        17, 19, 21
+    };
+    vector<float> expectedDim2 = 
+    {
+        6,
+        15,
+        24,
+        33
+    };
+
+    Tensor CDim0 = sumDim(A, -3);
+    Tensor CDim1 = sumDim(A, -2);
+    Tensor CDim2 = sumDim(A, -1);
+    vector<float> dataC0 = CDim0.loadDataFromMem();
+    vector<float> dataC1 = CDim1.loadDataFromMem();
+    vector<float> dataC2 = CDim2.loadDataFromMem();
+
+    EXPECT_EQ(expectedDim0, dataC0);
+    EXPECT_EQ(expectedDim1, dataC1);
+    EXPECT_EQ(expectedDim2, dataC2);
+    EXPECT_EQ(CDim0.shape(), vector<int64_t>({2, 3}));
+    EXPECT_EQ(CDim1.shape(), vector<int64_t>({2, 3}));
+    EXPECT_EQ(CDim2.shape(), vector<int64_t>({2, 2}));
+}
+
+
+// Tests that the GPU and CPU give same result for large tensors
+TEST(TensorSumDim, LargeCPUvsGPU)
+{
+    Tensor cpuA({5, 7, 11}, Device::CPU);
+    vector<float> data(5 * 7 * 11);
+    for (int i = 0; i < cpuA.numel(); i++)
+    {
+        data[i] = i;
+    }
+    cpuA.loadDataToMem(data);
+    Tensor gpuA = cpuA.toDevice();
+
+    Tensor cGPU = sumDim(gpuA, 1);
+    Tensor cCPU = sumDim(cpuA, 1);
+    vector<float> dataCGPU = cGPU.loadDataFromMem();
+    vector<float> dataCCPU = cCPU.loadDataFromMem();
+
+    EXPECT_EQ(dataCCPU, dataCGPU);
+}
+
+// Tests that the backwards version of broadcasting when adding, summing to a shape, works
+TEST(TensorSumShape, SimpleCPUTests)
+{
+    Tensor grad1({2, 3}, Device::CPU);
+    vector<float> data1 = 
+    {
+        1, 2, 3, 
+        4, 5, 6
+    };
+    grad1.loadDataToMem(data1);
+    Tensor grad2({2, 4, 3}, Device::CPU);
+    vector<float> data2 = 
+    {
+        1, 2, 3,
+        4, 5, 6,
+        7, 8, 9,
+        10, 11, 12,
+
+        13, 14, 15,
+        16, 17, 18,
+        19, 20, 21,
+        22, 23, 24
+    };
+    grad2.loadDataToMem(data2);
+    
+    vector<int64_t> shape1 = {3};
+    vector<float> g11Out = sumToShape(grad1, shape1).loadDataFromMem();
+    vector<float> g21Out = sumToShape(grad2, shape1).loadDataFromMem();
+    vector<float> exp1Grad1 = {5, 7, 9};
+    vector<float> exp1Grad2 = 
+    {
+        92, 100, 108
+    };
+    vector<int64_t> shape2 = {2, 1};
+    vector<float> g12Out = sumToShape(grad1, shape2).loadDataFromMem();
+    vector<float> exp2 = {6, 15};
+    vector<int64_t> shape3 = {1, 3};
+    vector<float> g13Out = sumToShape(grad1, shape3).loadDataFromMem();
+    vector<float> exp3 = {5, 7, 9};
+    vector<int64_t> shape4 = {};
+    vector<float> g14Out = sumToShape(grad1, shape4).loadDataFromMem();
+    vector<float> exp4 = {21};
+    vector<int64_t> invShape = {2};
+
+    EXPECT_EQ(g11Out, exp1Grad1);
+    EXPECT_EQ(g21Out, exp1Grad2);
+    EXPECT_EQ(g12Out, exp2);
+    EXPECT_EQ(g13Out, exp3);
+    EXPECT_EQ(g14Out, exp4);
+    EXPECT_THROW(sumToShape(grad1, invShape), invalid_argument);
+}
+
+// Tests that the backwards version of broadcasting when adding, summing to a shape, works
+TEST(TensorSumShape, SimpleGPUTests)
+{
+    Tensor grad1({2, 3}, Device::GPU);
+    vector<float> data1 = 
+    {
+        1, 2, 3, 
+        4, 5, 6
+    };
+    grad1.loadDataToMem(data1);
+    Tensor grad2({2, 4, 3}, Device::GPU);
+    vector<float> data2 = 
+    {
+        1, 2, 3,
+        4, 5, 6,
+        7, 8, 9,
+        10, 11, 12,
+
+        13, 14, 15,
+        16, 17, 18,
+        19, 20, 21,
+        22, 23, 24
+    };
+    grad2.loadDataToMem(data2);
+    
+    vector<int64_t> shape1 = {3};
+    vector<float> g11Out = sumToShape(grad1, shape1).loadDataFromMem();
+    vector<float> g21Out = sumToShape(grad2, shape1).loadDataFromMem();
+    vector<float> exp1Grad1 = {5, 7, 9};
+    vector<float> exp1Grad2 = 
+    {
+        92, 100, 108
+    };
+    vector<int64_t> shape2 = {2, 1};
+    vector<float> g12Out = sumToShape(grad1, shape2).loadDataFromMem();
+    vector<float> exp2 = {6, 15};
+    vector<int64_t> shape3 = {1, 3};
+    vector<float> g13Out = sumToShape(grad1, shape3).loadDataFromMem();
+    vector<float> exp3 = {5, 7, 9};
+    vector<int64_t> shape4 = {};
+    vector<float> g14Out = sumToShape(grad1, shape4).loadDataFromMem();
+    vector<float> exp4 = {21};
+    vector<int64_t> invShape = {2};
+
+    EXPECT_EQ(g11Out, exp1Grad1);
+    EXPECT_EQ(g21Out, exp1Grad2);
+    EXPECT_EQ(g12Out, exp2);
+    EXPECT_EQ(g13Out, exp3);
+    EXPECT_EQ(g14Out, exp4);
+    EXPECT_THROW(sumToShape(grad1, invShape), invalid_argument);
+}
+
