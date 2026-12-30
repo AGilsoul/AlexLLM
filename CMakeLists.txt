@@ -67,6 +67,7 @@ add_executable(alexllm_tests
   tests/test_storage.cpp
   tests/test_tensor.cpp
   tests/test_tensor_util.cpp
+  tests/test_finite_difference.cpp
 )
 target_link_libraries(alexllm_tests PRIVATE alexllm_core GTest::gtest_main)
 

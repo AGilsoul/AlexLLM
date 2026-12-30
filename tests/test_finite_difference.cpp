@@ -1,0 +1,131 @@
+#include <gtest/gtest.h>
+#include <stdexcept>
+#include <vector>
+#include <utility>
+#include <random>
+#include <cmath>
+#include <functional>
+#include "tensor.h"
+#include "tensor_util.h"
+
+using std::invalid_argument;
+using std::vector;
+using std::max;
+using std::abs;
+using std::function;
+
+
+static constexpr double epsilon = 1e-3;
+static std::mt19937 gen(42);
+
+
+/**
+ * @brief Builds a random tensor, used for testing here
+ * 
+ * @param shape Shape of the tensor to build
+ * @param lo Low bound of random tensor values
+ * @param hi High bound of random tensor values
+ * @param dev Device to store tensor on
+ * @return Tensor 
+ */
+static Tensor randomTensor(vector<int64_t> shape, float lo, float hi, Device dev)
+{
+    Tensor randTens(shape, dev);
+
+    std::uniform_real_distribution<float> dis(lo, hi);
+
+    int64_t numel = 1;
+    for (int i = 0; i < int(shape.size()); i++)
+    {
+        numel *= shape[i];
+    }
+
+    vector<float> weightData(numel);
+    for (int64_t i = 0; i < numel; i++)
+    {
+        weightData[i] = dis(gen);
+    }
+    randTens.loadDataToMem(weightData);
+    return randTens;
+}
+
+/**
+ * @brief Test loss function to make sure gradients backprop properly. Gradient of this is just lossWeights
+ * 
+ * @param A Input tensor (output of model)
+ * @param lossWeights Weights of the loss function
+ * @return double 
+ */
+static double testLoss(Tensor A, Tensor lossWeights)
+{
+    double sum = 0;
+    Tensor lossTens = mulTensors(A, lossWeights);
+    vector<float> lossVec = lossTens.loadDataFromMem();
+    for (int64_t i = 0; i < lossTens.numel(); i++)
+    {
+        sum += lossVec[i];
+    }
+    return sum;
+}
+
+/**
+ * @brief Performs a gradient test for the element wise operation specified
+ * 
+ * @param shapeA Shape of input A
+ * @param shapeB Shape of input B
+ * @param op Operation to perform
+ * @param opGrad Gradient of the operation to perform
+ */
+static void elemWiseGradTest(vector<int64_t> shapeA, vector<int64_t> shapeB, function<Tensor(Tensor, Tensor)> op, function<OpGrads(Tensor, Tensor, Tensor)> opGrad)
+{
+    Tensor A = randomTensor(shapeA, -1, 1, Device::CPU);
+    Tensor B = randomTensor(shapeB, -1, 1, Device::CPU);
+    Tensor C = op(A, B);
+    Tensor lossWeights = randomTensor(C.shape(), -1, 1, C.storage()->device());
+    OpGrads gradients = opGrad(lossWeights, A, B);
+    Tensor dA = gradients.dA;
+    EXPECT_EQ(dA.shape(), A.shape());
+    vector<float> dataAGrad = dA.loadDataFromMem();
+    Tensor dB = gradients.dB;
+    EXPECT_EQ(dB.shape(), B.shape());
+    vector<float> dataBGrad = dB.loadDataFromMem();
+
+    float* dataA = static_cast<float*>(A.storage()->data());
+    float* dataB = static_cast<float*>(B.storage()->data());
+
+    for (int64_t i = 0; i < A.numel(); i++)
+    {
+        float tol = 1e-2 * max(float(1.0), abs(dataAGrad[i]));
+        float oldA_i = dataA[i];
+        dataA[i] = oldA_i + epsilon;
+        double loss1 = testLoss(op(A, B), lossWeights);
+        dataA[i] = oldA_i - epsilon;
+        double loss2 = testLoss(op(A, B), lossWeights);
+        dataA[i] = oldA_i;
+        double dLdA_i = (loss1 - loss2) / (2 * epsilon);
+        EXPECT_NEAR(dLdA_i, dataAGrad[i], tol);
+    }
+    for (int64_t i = 0; i < B.numel(); i++)
+    {
+        float tol = 1e-2 * max(float(1.0), abs(dataBGrad[i]));
+        float oldB_i = dataB[i];
+        dataB[i] = oldB_i + epsilon;
+        double loss1 = testLoss(op(A, B), lossWeights);
+        dataB[i] = oldB_i - epsilon;
+        double loss2 = testLoss(op(A, B), lossWeights);
+        dataB[i] = oldB_i;
+        double dLdB_i = (loss1 - loss2) / (2 * epsilon);
+        EXPECT_NEAR(dLdB_i, dataBGrad[i], tol);
+    }
+}
+
+
+// Tests that element-wise operations get their gradients calculated correctly
+TEST(TestElemWiseGradients, AddTensors) 
+{
+    elemWiseGradTest({4, 3}, {4, 3}, addTensors, addTensors_grad);
+    elemWiseGradTest({4, 3}, {3}, addTensors, addTensors_grad);
+    elemWiseGradTest({4, 3}, {1, 3}, addTensors, addTensors_grad);
+    elemWiseGradTest({3}, {4, 3}, addTensors, addTensors_grad);
+    elemWiseGradTest({1, 3}, {4, 3}, addTensors, addTensors_grad);
+}

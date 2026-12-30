@@ -548,8 +548,8 @@ Tensor matMul(const Tensor& A, const Tensor& B)
 
 OpGrads matMul_grad(const Tensor& grad, const Tensor& A, const Tensor& B)
 {
-    Tensor dA = matMul(grad, B.transpose(-1, -2));
-    Tensor dB = matMul(A.transpose(-1, -2), grad);
+    Tensor dA = sumToShape(matMul(grad, B.transpose(-1, -2)), A.shape());
+    Tensor dB = sumToShape(matMul(A.transpose(-1, -2), grad), B.shape());
     return OpGrads{dA, dB};
 }
 
