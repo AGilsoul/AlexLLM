@@ -160,3 +160,21 @@ OpGrads matMul_grad(const Tensor& grad, const Tensor& A, const Tensor& B);
  * @return Tensor 
  */
 Tensor sumDim(const Tensor& A, int dim, bool keepDim = false);
+
+
+/**
+ * @brief Rectified Linear Unit on an input tensor
+ * 
+ * @param A Input tensor A
+ * @return Tensor 
+ */
+Tensor ReLU(const Tensor& A);
+
+/**
+ * @brief Gradient of ReLU
+ * 
+ * @param grad Backpropped gradient
+ * @param A Input tensor A
+ * @return Tensor
+ */
+Tensor ReLU_grad(const Tensor& grad, const Tensor& A);

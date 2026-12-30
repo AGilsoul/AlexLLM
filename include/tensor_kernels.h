@@ -86,3 +86,25 @@ void gpuMatMul(float* dstC, const float* srcA, const float* srcB, TensorStruct t
  * @param dim Dimension to sum along
  */
 void gpuSumDim(float* dstC, const float* srcA, TensorStruct tenC, TensorStruct tenA, int dim);
+
+/**
+ * @brief Does ReLU operation on a tensor on the GPU
+ * 
+ * @param dstC Destination memory C
+ * @param srcA Source memory A
+ * @param tenC TensorStruct C
+ * @param tenA TensorStruct A
+ */
+void gpuReLU(float* dstC, const float* srcA, TensorStruct tenC, TensorStruct tenA);
+
+/**
+ * @brief Does ReLU operation gradient on a tensor on the GPU
+ * 
+ * @param dstGradA Destination memory dA
+ * @param srcGrad Source memory gradient
+ * @param srcA Source memory A
+ * @param tenGradA TensorStruct dA
+ * @param tenGrad TensorStruct gradient
+ * @param tenA TensorStruct A
+ */
+void gpuReLU_grad(float* dstGradA, const float* srcGrad, const float* srcA, TensorStruct tenGradA, TensorStruct tenGrad, TensorStruct tenA);

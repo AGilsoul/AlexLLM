@@ -228,6 +228,52 @@ __global__ void gpuSumDim_kernel(float* dstC, const float* srcA, TensorStruct te
 }
 
 
+/**
+ * @brief Kernel for ReLU
+ * 
+ * @param dstC Destination memory C
+ * @param srcA Source memory A
+ * @param tenC TensorStruct C
+ * @param tenA TensorStruct A
+ */
+__global__ void gpuReLU_kernel(float* dstC, const float* srcA, TensorStruct tenC, TensorStruct tenA)
+{
+    // Get the element we are copying, convert to int64_t to avoid overflow
+    int64_t k = int64_t(blockIdx.x) * blockDim.x + threadIdx.x;
+    if (k >= tenC.numel) return;
+
+    int64_t idxA = tensorIdx(k, tenA, tenA);
+    dstC[k] = fmaxf(srcA[idxA], float(0));
+}
+
+/**
+ * @brief Kernel for ReLU grad
+ * 
+ * @param dstGradA Destination memory dA
+ * @param srcGrad Destination memory gradient
+ * @param srcA Source memory A
+ * @param tenGradA TensorStruct dA
+ * @param tenGrad TensorStruct gradient
+ * @param tenA TensorStruct A
+ */
+__global__ void gpuReLU_grad_kernel(float* dstGradA, const float* grad, const float* srcA, TensorStruct tenGradA, TensorStruct tenGrad, TensorStruct tenA)
+{
+    // Get the element we are copying, convert to int64_t to avoid overflow
+    int64_t k = int64_t(blockIdx.x) * blockDim.x + threadIdx.x;
+    if (k >= tenGradA.numel) return;
+
+    int64_t idxA = tensorIdx(k, tenA, tenA);
+    if (srcA[idxA] > 0)
+    {
+        dstGradA[k] = grad[idxA];
+    }
+    else
+    {
+        dstGradA[k] = 0;
+    }
+}
+
+
 // Callable functions
 
 void gpuToContiguous(float* dstC, const float* src, TensorStruct ten)
@@ -343,3 +389,42 @@ void gpuSumDim(float* dstC, const float* srcA, TensorStruct tenC, TensorStruct t
     );
     cudaFuncStatus(cudaGetLastError(), "Tensor gpuTensorSumDim");
 }
+
+void gpuReLU(float* dstC, const float* srcA, TensorStruct tenC, TensorStruct tenA)
+{
+    if (tenC.numel == 0)
+    {
+        return;
+    }
+    int blockSize = 256;
+    int numBlocks = int((tenC.numel + blockSize - 1) / blockSize);
+
+    gpuReLU_kernel<<<numBlocks, blockSize>>>(
+        dstC, 
+        srcA,
+        tenC, 
+        tenA
+    );
+    cudaFuncStatus(cudaGetLastError(), "Tensor gpuTensorReLU");
+}
+
+void gpuReLU_grad(float* dstGradA, const float* srcGrad, const float* srcA, TensorStruct tenGradA, TensorStruct tenGrad, TensorStruct tenA)
+{
+    if (tenGradA.numel == 0)
+    {
+        return;
+    }
+    int blockSize = 256;
+    int numBlocks = int((tenGradA.numel + blockSize - 1) / blockSize);
+
+    gpuReLU_grad_kernel<<<numBlocks, blockSize>>>(
+        dstGradA, 
+        srcGrad,
+        srcA,
+        tenGradA,
+        tenGrad, 
+        tenA
+    );
+    cudaFuncStatus(cudaGetLastError(), "Tensor gpuTensorReLU");
+}
+

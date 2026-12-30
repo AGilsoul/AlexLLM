@@ -2,6 +2,7 @@
 #include <algorithm>
 #include <string>
 #include <functional>
+#include <cmath>
 #include "cuda_util.h"
 #include "tensor_util.h"
 #include "tensor.h"
@@ -621,3 +622,63 @@ Tensor sumDim(const Tensor& A, int dim, bool keepDim)
     return sumTensor;
 }
 
+
+Tensor ReLU(const Tensor& A)
+{
+    vector<int64_t> shapeA = A.shape();
+    vector<int64_t> stridesA = A.strides();
+    int64_t offsetA = A.offset();
+    Tensor C(A.shape(), A.storage()->device());
+    const float* memA = static_cast<const float*>(A.storage()->data());
+    float* memC = static_cast<float*>(C.storage()->data());
+    if (A.storage()->device() == Device::CPU)
+    {
+        for (int64_t i = 0; i < C.numel(); i++)
+        {
+            int64_t idxA = tensorIdx(i, shapeA, stridesA, 0, shapeA.size(), offsetA);
+            memC[i] = max(memA[idxA], float(0));
+        }
+    }
+    else
+    {
+        TensorStruct tenC = C.makeTensorStruct();
+        TensorStruct tenA = A.makeTensorStruct();
+        gpuReLU(memC, memA, tenC, tenA);
+    }
+    return C;
+}
+
+
+Tensor ReLU_grad(const Tensor& grad, const Tensor& A)
+{
+    vector<int64_t> shapeA = A.shape();
+    vector<int64_t> stridesA = A.strides();
+    int64_t offsetA = A.offset();
+    Tensor dA(A.shape(), A.storage()->device());
+    const float* memA = static_cast<const float*>(A.storage()->data());
+    const float* memGrad = static_cast<const float*>(grad.storage()->data());
+    float* memGradA = static_cast<float*>(dA.storage()->data());
+    if (A.storage()->device() == Device::CPU)
+    {
+        for (int64_t i = 0; i < dA.numel(); i++)
+        {
+            int64_t idxA = tensorIdx(i, shapeA, stridesA, 0, shapeA.size(), offsetA);
+            if (memA[idxA] > 0)
+            {
+                memGradA[i] = memGrad[i];
+            }
+            else
+            {
+                memGradA[i] = 0;
+            }
+        }
+    }
+    else
+    {
+        TensorStruct tenGradA = dA.makeTensorStruct();
+        TensorStruct tenGrad = grad.makeTensorStruct();
+        TensorStruct tenA = A.makeTensorStruct();
+        gpuReLU_grad(memGradA, memGrad, memA, tenGradA, tenGrad, tenA);
+    }
+    return dA;
+}

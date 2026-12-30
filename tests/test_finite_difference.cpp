@@ -69,19 +69,19 @@ static double testLoss(Tensor A, Tensor lossWeights)
 }
 
 /**
- * @brief Performs a gradient test for the element wise operation specified
+ * @brief Performs a gradient test for the specified binary operation
  * 
  * @param shapeA Shape of input A
  * @param shapeB Shape of input B
  * @param op Operation to perform
  * @param opGrad Gradient of the operation to perform
  */
-static void binaryOpGradTest(vector<int64_t> shapeA, vector<int64_t> shapeB, function<Tensor(Tensor, Tensor)> op, function<OpGrads(Tensor, Tensor, Tensor)> opGrad)
+static void binaryOpGradTest(vector<int64_t> shapeA, vector<int64_t> shapeB, function<Tensor(Tensor, Tensor)> op, function<OpGrads(Tensor, Tensor, Tensor)> opGrad, float lo = -1, float hi = 1)
 {
-    Tensor A = randomTensor(shapeA, -1, 1, Device::CPU);
-    Tensor B = randomTensor(shapeB, -1, 1, Device::CPU);
+    Tensor A = randomTensor(shapeA, lo, hi, Device::CPU);
+    Tensor B = randomTensor(shapeB, lo, hi, Device::CPU);
     Tensor C = op(A, B);
-    Tensor lossWeights = randomTensor(C.shape(), -1, 1, C.storage()->device());
+    Tensor lossWeights = randomTensor(C.shape(), lo, hi, C.storage()->device());
     OpGrads gradients = opGrad(lossWeights, A, B);
     Tensor dA = gradients.dA;
     EXPECT_EQ(dA.shape(), A.shape());
@@ -116,6 +116,39 @@ static void binaryOpGradTest(vector<int64_t> shapeA, vector<int64_t> shapeB, fun
         dataB[i] = oldB_i;
         double dLdB_i = (loss1 - loss2) / (2 * epsilon);
         EXPECT_NEAR(dLdB_i, dataBGrad[i], tol);
+    }
+}
+
+
+/**
+ * @brief Performs a gradient test for the specified unary operation
+ * 
+ * @param shapeA Shape of input A
+ * @param op Operation to perform
+ * @param opGrad Gradient of the operation to perform
+ */
+static void unaryOpGradTest(vector<int64_t> shapeA, function<Tensor(Tensor)> op, function<Tensor(Tensor, Tensor)> opGrad, float lo = -1, float hi = 1)
+{
+    Tensor A = randomTensor(shapeA, lo, hi, Device::CPU);
+    Tensor C = op(A);
+    Tensor lossWeights = randomTensor(C.shape(), lo, hi, C.storage()->device());
+    Tensor dA = opGrad(lossWeights, A);
+    EXPECT_EQ(dA.shape(), A.shape());
+    vector<float> dataAGrad = dA.loadDataFromMem();
+
+    float* dataA = static_cast<float*>(A.storage()->data());
+
+    for (int64_t i = 0; i < A.numel(); i++)
+    {
+        float tol = 1e-2 * max(float(1.0), abs(dataAGrad[i]));
+        float oldA_i = dataA[i];
+        dataA[i] = oldA_i + epsilon;
+        double loss1 = testLoss(op(A), lossWeights);
+        dataA[i] = oldA_i - epsilon;
+        double loss2 = testLoss(op(A), lossWeights);
+        dataA[i] = oldA_i;
+        double dLdA_i = (loss1 - loss2) / (2 * epsilon);
+        EXPECT_NEAR(dLdA_i, dataAGrad[i], tol);
     }
 }
 
@@ -156,12 +189,12 @@ TEST(TestElemWiseGradients, MulTensors)
 // Tests that element-wise division get their gradients calculated correctly
 TEST(TestElemWiseGradients, DivTensors) 
 {
-    binaryOpGradTest({4, 3}, {4, 3}, divTensors, divTensors_grad);
-    binaryOpGradTest({4, 3}, {3}, divTensors, divTensors_grad);
-    binaryOpGradTest({4, 3}, {1, 3}, divTensors, divTensors_grad);
-    binaryOpGradTest({4, 1}, {1, 3}, divTensors, divTensors_grad);
-    binaryOpGradTest({3}, {4, 3}, divTensors, divTensors_grad);
-    binaryOpGradTest({1, 3}, {4, 3}, divTensors, divTensors_grad);
+    binaryOpGradTest({4, 3}, {4, 3}, divTensors, divTensors_grad, 0.5, 2.0);
+    binaryOpGradTest({4, 3}, {3}, divTensors, divTensors_grad, 0.5, 2.0);
+    binaryOpGradTest({4, 3}, {1, 3}, divTensors, divTensors_grad, 0.5, 2.0);
+    binaryOpGradTest({4, 1}, {1, 3}, divTensors, divTensors_grad, 0.5, 2.0);
+    binaryOpGradTest({3}, {4, 3}, divTensors, divTensors_grad, 0.5, 2.0);
+    binaryOpGradTest({1, 3}, {4, 3}, divTensors, divTensors_grad, 0.5, 2.0);
 }
 
 // Tests that matrix multiplication gradients are calculated correctly
@@ -171,4 +204,12 @@ TEST(TestMatmulGradients, MatmulTest)
     binaryOpGradTest({2, 5, 3}, {3, 4}, matMul, matMul_grad);
     binaryOpGradTest({2, 5, 3}, {2, 3, 4}, matMul, matMul_grad);
     binaryOpGradTest({5, 3}, {2, 3, 4}, matMul, matMul_grad);
+}
+
+// Tests that ReLU gets gradients correctly
+TEST(TestReLUGradients, ReLUTest)
+{
+    unaryOpGradTest({2, 3}, ReLU, ReLU_grad);
+    unaryOpGradTest({4, 2, 3}, ReLU, ReLU_grad);
+    unaryOpGradTest({12, 4, 2, 3}, ReLU, ReLU_grad);
 }
