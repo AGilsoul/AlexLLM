@@ -495,6 +495,10 @@ Tensor matMul(const Tensor& A, const Tensor& B)
 Tensor sumDim(const Tensor& A, int dim, bool keepDim)
 {
     const vector<int64_t>& aShape = A.shape();
+    if (0 > dim || dim >= int(aShape.size()))
+    {
+        throw invalid_argument(string("Dim ") + to_string(dim) + " out of bounds for number of dims " + to_string(aShape.size()));
+    }
     const vector<int64_t>& aStrides = A.strides();
     const int64_t aOffset = A.offset();
     const float* aMem = static_cast<const float*>(A.storage()->data());
@@ -518,21 +522,36 @@ Tensor sumDim(const Tensor& A, int dim, bool keepDim)
     }
     Tensor sumTensor(outShape, A.storage()->device());
     float* sumMem = static_cast<float*>(sumTensor.storage()->data());
-    int64_t dimLen = aShape[dim];
-    for (int i = 0; i < sumTensor.numel(); i++)
-    {
-        float outVal = 0;
-        // Get the index in based on the computeShape, but with A strides
-        int64_t baseIdx = tensorIdx(i, computeShape, aStrides, 0, computeShape.size(), aOffset);
 
-        // Now sum along dim!
-        for (int j = 0; j < dimLen; j++)
+    if (A.storage()->device() == Device::CPU)
+    {
+        int64_t dimLen = aShape[dim];
+        for (int64_t i = 0; i < sumTensor.numel(); i++)
         {
-            outVal += aMem[baseIdx + j * aStrides[dim]];
+            float outVal = 0;
+            // Get the index in based on the computeShape, but with A strides
+            int64_t baseIdx = tensorIdx(i, computeShape, aStrides, 0, computeShape.size(), aOffset);
+
+            // Now sum along dim!
+            for (int64_t j = 0; j < dimLen; j++)
+            {
+                outVal += aMem[baseIdx + j * aStrides[dim]];
+            }
+            // This won't be out of order cus it was just made, so can index by i
+            sumMem[i] = outVal;
         }
-        // This won't be out of order cus it was just made, so can index by i
-        sumMem[i] = outVal;
     }
+    else
+    {
+        TensorStruct tenSum = sumTensor.makeTensorStruct();
+        // Set the struct shape as the computeShape, because that is used for calculation
+        copy(computeShape.begin(), computeShape.end(), tenSum.shape);
+        tenSum.nDim = int(computeShape.size());
+        TensorStruct tenA = A.makeTensorStruct();
+        gpuSumDim(sumMem, aMem, tenSum, tenA, dim);
+    }
+
+    
     return sumTensor;
 }
 

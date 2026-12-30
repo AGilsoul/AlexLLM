@@ -1353,3 +1353,42 @@ TEST(TensorSumDim, SumDimKeepDimMatrixToVectorCPU)
 }
 
 
+// Tests that summing a tensor along a dimension works as intended
+TEST(TensorSumDim, SumDimNoKeepDimMatrixToVectorGPU)
+{
+    Tensor A({2, 3}, Device::GPU);
+    vector<float> dataA = {1, 2, 3, 4, 5, 6};
+    A.loadDataToMem(dataA);
+    vector<float> expectedDim0 = {5, 7, 9};
+    vector<float> expectedDim1 = {6, 15};
+
+    Tensor CDim0 = sumDim(A, 0);
+    Tensor CDim1 = sumDim(A, 1);
+    vector<float> dataC0 = CDim0.loadDataFromMem();
+    vector<float> dataC1 = CDim1.loadDataFromMem();
+
+    EXPECT_EQ(expectedDim0, dataC0);
+    EXPECT_EQ(expectedDim1, dataC1);
+    EXPECT_EQ(CDim0.shape(), vector<int64_t>({3}));
+    EXPECT_EQ(CDim1.shape(), vector<int64_t>({2}));
+}
+
+// Tests that summing a tensor along a dimension works as intended with keepdim true
+TEST(TensorSumDim, SumDimKeepDimMatrixToVectorGPU)
+{
+    Tensor A({2, 3}, Device::GPU);
+    vector<float> dataA = {1, 2, 3, 4, 5, 6};
+    A.loadDataToMem(dataA);
+    vector<float> expectedDim0 = {5, 7, 9};
+    vector<float> expectedDim1 = {6, 15};
+
+    Tensor CDim0 = sumDim(A, 0, true);
+    Tensor CDim1 = sumDim(A, 1, true);
+    vector<float> dataC0 = CDim0.loadDataFromMem();
+    vector<float> dataC1 = CDim1.loadDataFromMem();
+
+    EXPECT_EQ(expectedDim0, dataC0);
+    EXPECT_EQ(expectedDim1, dataC1);
+    EXPECT_EQ(CDim0.shape(), vector<int64_t>({1, 3}));
+    EXPECT_EQ(CDim1.shape(), vector<int64_t>({2, 1}));
+}

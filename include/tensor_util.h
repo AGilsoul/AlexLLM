@@ -19,7 +19,7 @@
  * 
  * @return int64_t
  */
-int64_t tensorIdx(int64_t k, const vector<int64_t>& shape, const vector<int64_t>& strides, int startDim, int endDim, int64_t preOffset = -1);
+int64_t tensorIdx(int64_t k, const vector<int64_t>& shape, const vector<int64_t>& strides, int startDim, int endDim, int64_t preOffset);
 
 /**
  * @brief Computes the shape necessary to broadcast A and B

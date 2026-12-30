@@ -75,3 +75,14 @@ void gpuTensorElemwiseOp(float* dstC, const float* srcA, const float* srcB, Tens
  * @param tenB TensorStruct for B
  */
 void gpuMatMul(float* dstC, const float* srcA, const float* srcB, TensorStruct tenC, TensorStruct tenA, TensorStruct tenB);
+
+/**
+ * @brief Sums a tensor along a dimension on the GPU
+ * 
+ * @param dstC Destination memory C 
+ * @param srcA Source memory A
+ * @param tenC TensorStruct C
+ * @param tenA TensorStruct A
+ * @param dim Dimension to sum along
+ */
+void gpuSumDim(float* dstC, const float* srcA, TensorStruct tenC, TensorStruct tenA, int dim);

@@ -33,7 +33,7 @@ struct IndexPair
 };
 
 // Helpers
-__device__ int64_t tensorIndexRange(int64_t k, TensorStruct ten, int startDim, int endDim, int preOffset=-1)
+__device__ int64_t tensorIdxRange(int64_t k, TensorStruct ten, int startDim, int endDim, int preOffset=-1)
 {
     int64_t srcIndex;
     if (preOffset < 0)
@@ -59,7 +59,7 @@ __device__ int64_t tensorIndexRange(int64_t k, TensorStruct ten, int startDim, i
  * @param out Output TensorStruct
  * @param in Input TensorStruct
  */
-__device__ inline int64_t tensorIndex(int64_t k, const TensorStruct& out, const TensorStruct& in)
+__device__ inline int64_t tensorIdx(int64_t k, const TensorStruct& out, const TensorStruct& in)
 {
     int64_t srcIndex = in.offset;
     for (int64_t d = out.nDim - 1; d >= 0; d--)
@@ -78,7 +78,7 @@ __device__ inline int64_t tensorIndex(int64_t k, const TensorStruct& out, const 
  * @param inA Input TensorStruct A
  * @param inB Input TensorStruct B
  */
-__device__ inline IndexPair tensorIndexPair(int64_t k, const TensorStruct& out, const TensorStruct& inA, const TensorStruct& inB)
+__device__ inline IndexPair tensorIdxPair(int64_t k, const TensorStruct& out, const TensorStruct& inA, const TensorStruct& inB)
 {   
     int64_t srcIndexA = inA.offset;
     int64_t srcIndexB = inB.offset;
@@ -103,7 +103,7 @@ __global__ void gpuToContiguous_kernel(float* dstC, const float* src, TensorStru
     // Get the element we are copying, convert to int64_t to avoid overflow
     int64_t k = int64_t(blockIdx.x) * blockDim.x + threadIdx.x;
     if (k >= ten.numel) return;
-    dstC[k] = src[tensorIndex(k, ten, ten)];
+    dstC[k] = src[tensorIdx(k, ten, ten)];
 }
 
 /**
@@ -120,7 +120,7 @@ __global__ void gpuScalarMultTensor_kernel(float x, float* dstC, const float* sr
     // Get the element we are copying, convert to int64_t to avoid overflow
     int64_t k = int64_t(blockIdx.x) * blockDim.x + threadIdx.x;
     if (k >= tenC.numel) return;
-    dstC[k] = float(x * src[tensorIndex(k, tenC, tenA)]);
+    dstC[k] = float(x * src[tensorIdx(k, tenC, tenA)]);
 }
 
 /**
@@ -142,7 +142,7 @@ __global__ void gpuTensorElemwiseOp_kernel(float* dstC, const float* srcA, const
     int64_t k = int64_t(blockIdx.x) * blockDim.x + threadIdx.x;
     if (k >= tenC.numel) return;
     
-    IndexPair idxPair = tensorIndexPair(k, tenC, tenA, tenB);
+    IndexPair idxPair = tensorIdxPair(k, tenC, tenA, tenB);
     int64_t srcIndexA = idxPair.a;
     int64_t srcIndexB = idxPair.b;
     
@@ -179,9 +179,9 @@ __global__ void gpuMatMul_kernel(float* dstC, const float* srcA, const float* sr
     int64_t innerLen = tenA.shape[tenA.nDim - 1];
 
     // Get the current batch indices
-    int64_t batchIdxA = tensorIndexRange(b, tenA, 0, tenA.nDim - 2);
-    int64_t batchIdxB = tensorIndexRange(b, tenB, 0, tenB.nDim - 2);
-    int64_t batchIdxC = tensorIndexRange(b, tenC, 0, tenC.nDim - 2);
+    int64_t batchIdxA = tensorIdxRange(b, tenA, 0, tenA.nDim - 2);
+    int64_t batchIdxB = tensorIdxRange(b, tenB, 0, tenB.nDim - 2);
+    int64_t batchIdxC = tensorIdxRange(b, tenC, 0, tenC.nDim - 2);
 
     // For row m and column n of C
     // that is the dot product of row m of A and col n of B
@@ -195,6 +195,38 @@ __global__ void gpuMatMul_kernel(float* dstC, const float* srcA, const float* sr
     } 
     dstC[cIdx] = cVal;
 }
+
+
+/**
+ * @brief Sums a dimension of a tensor on the kernel
+ * 
+ * @param dstC Destination memory C
+ * @param srcA Source memory A
+ * @param tenC TensorStruct C
+ * @param tenA TensorStruct A
+ * @param dim Dimension to sum along
+ */
+__global__ void gpuSumDim_kernel(float* dstC, const float* srcA, TensorStruct tenC, TensorStruct tenA, int dim)
+{
+    // Get the element we are copying, convert to int64_t to avoid overflow
+    int64_t k = int64_t(blockIdx.x) * blockDim.x + threadIdx.x;
+    if (k >= tenC.numel) return;
+
+    int64_t dimLen = tenA.shape[dim];
+    float outVal = 0;
+
+    // Get the with the output shape, but the strides of A
+    int64_t baseIdx = tensorIdx(k, tenC, tenA);
+
+    // Now sum along dim!
+    for (int64_t j = 0; j < dimLen; j++)
+    {
+        outVal += srcA[baseIdx + j * tenA.strides[dim]];
+    }
+    // This won't be out of order cus it was just made, so can index by k
+    dstC[k] = outVal;
+}
+
 
 // Callable functions
 
@@ -292,3 +324,22 @@ void gpuMatMul(float* dstC, const float* srcA, const float* srcB, TensorStruct t
     cudaFuncStatus(cudaGetLastError(), "Tensor gpuTensorMatMul");
 }
 
+
+void gpuSumDim(float* dstC, const float* srcA, TensorStruct tenC, TensorStruct tenA, int dim)
+{
+    if (tenC.numel == 0)
+    {
+        return;
+    }
+    int blockSize = 256;
+    int numBlocks = int((tenC.numel + blockSize - 1) / blockSize);
+
+    gpuSumDim_kernel<<<numBlocks, blockSize>>>(
+        dstC, 
+        srcA,
+        tenC, 
+        tenA,
+        dim
+    );
+    cudaFuncStatus(cudaGetLastError(), "Tensor gpuTensorSumDim");
+}
