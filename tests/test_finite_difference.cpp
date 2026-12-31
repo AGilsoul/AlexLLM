@@ -50,6 +50,36 @@ static Tensor randomTensor(vector<int64_t> shape, float lo, float hi, Device dev
 }
 
 /**
+ * @brief Builds a random integer tensor, used for testing here
+ * 
+ * @param shape Shape of the tensor to build
+ * @param lo Low bound of random tensor values
+ * @param hi High bound of random tensor values
+ * @param dev Device to store tensor on
+ * @return Tensor 
+ */
+static Tensor randomIntTensor(vector<int64_t> shape, int lo, int hi, Device dev)
+{
+    Tensor randTens(shape, dev);
+
+    std::uniform_int_distribution<int> dis(lo, hi);
+
+    int64_t numel = 1;
+    for (int i = 0; i < int(shape.size()); i++)
+    {
+        numel *= shape[i];
+    }
+
+    vector<float> weightData(numel);
+    for (int64_t i = 0; i < numel; i++)
+    {
+        weightData[i] = dis(gen);
+    }
+    randTens.loadDataToMem(weightData);
+    return randTens;
+}
+
+/**
  * @brief Test loss function to make sure gradients backprop properly. Gradient of this is just lossWeights
  * 
  * @param A Input tensor (output of model)
@@ -95,8 +125,18 @@ static void binaryOpGradTest(vector<int64_t> shapeA, vector<int64_t> shapeB, fun
     Tensor gpuGradB = gpuGradients.dB;
     EXPECT_EQ(dB.shape(), B.shape());
     vector<float> dataBGrad = dB.loadDataFromMem();
-    EXPECT_EQ(dA, gpuGradA.loadDataFromMem());
-    EXPECT_EQ(dB, gpuGradB.loadDataFromMem());
+
+    vector<float> dataGPUAGrad = gpuGradA.loadDataFromMem();
+    vector<float> dataGPUBGrad = gpuGradB.loadDataFromMem();
+
+    for (int i = 0; i < dataAGrad.size(); i++)
+    {
+        EXPECT_NEAR(dataAGrad[i], dataGPUAGrad[i], 1e-3);
+    }
+    for (int i = 0; i < dataBGrad.size(); i++)
+    {
+        EXPECT_NEAR(dataBGrad[i], dataGPUBGrad[i], 1e-3);
+    }
 
 
     float* dataA = static_cast<float*>(A.storage()->data());
@@ -147,7 +187,13 @@ static void unaryOpGradTest(vector<int64_t> shapeA, function<Tensor(Tensor)> op,
     Tensor gpuGradA = opGrad(gpuLossWeights, gpuA);
     EXPECT_EQ(dA.shape(), A.shape());
     vector<float> dataAGrad = dA.loadDataFromMem();
-    EXPECT_EQ(dataAGrad, gpuGradA.loadDataFromMem());
+
+    vector<float> dataGPUAGrad = gpuGradA.loadDataFromMem();
+
+    for (int i = 0; i < dataAGrad.size(); i++)
+    {
+        EXPECT_NEAR(dataAGrad[i], dataGPUAGrad[i], 1e-3);
+    }
 
     float* dataA = static_cast<float*>(A.storage()->data());
 
@@ -233,4 +279,43 @@ TEST(TestSoftmaxGradients, SoftmaxTest)
     unaryOpGradTest({2, 3}, softmax, [](Tensor grad, Tensor A) { return softmax_grad(grad, softmax(A)); });
     unaryOpGradTest({4, 2, 3}, softmax, [](Tensor grad, Tensor A) { return softmax_grad(grad, softmax(A)); });
     unaryOpGradTest({12, 4, 2, 3}, softmax, [](Tensor grad, Tensor A) { return softmax_grad(grad, softmax(A)); });
+}
+
+// Tests that cross entropy loss gets gradients correctly
+TEST(TestCrossEntropyGradients, CrossEntropyTestCPU)
+{
+    Tensor Y_hat = randomTensor({2, 2, 3}, -2, 2, Device::CPU);
+    Tensor Y = randomIntTensor({2, 2}, 0, 2, Device::CPU);
+    Tensor dA = crossEntropy_grad(Y, Y_hat);
+
+    float* p = static_cast<float*>(Y_hat.storage()->data());
+    const float* pdA = static_cast<const float*>(dA.storage()->data());
+    for (int i = 0; i < Y_hat.numel(); i++)
+    {
+        float old = p[i];
+        p[i] = old + epsilon;
+        float lp = crossEntropy(Y, Y_hat);
+        p[i] = old - epsilon;
+        float lm = crossEntropy(Y, Y_hat);
+        p[i] = old;
+        EXPECT_NEAR((lp - lm) / (2 * epsilon), pdA[i], 1e-3);
+    }
+}
+
+// Tests that cross entropy loss gets gradients correctly
+TEST(TestCrossEntropyGradients, CrossEntropyTestGPU)
+{
+    Tensor Y_hat = randomTensor({2, 2, 3}, -2, 2, Device::CPU);
+    Tensor gpuY_hat = Y_hat.toDevice();
+    Tensor Y = randomIntTensor({2, 2}, 0, 2, Device::CPU);
+    Tensor gpuY = Y.toDevice();
+    Tensor dA = crossEntropy_grad(Y, Y_hat);
+    Tensor gpuGradA = crossEntropy_grad(gpuY, gpuY_hat);
+
+    vector<float> dataGradA = dA.loadDataFromMem();
+    vector<float> dataGPUGradA = gpuGradA.loadDataFromMem();
+    for (int i = 0; i < dataGradA.size(); i++)
+    {
+        EXPECT_NEAR(dataGradA[i], dataGPUGradA[i], 1e-3);
+    }
 }

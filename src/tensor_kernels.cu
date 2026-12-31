@@ -348,8 +348,94 @@ __global__ void gpuSoftmax_grad_kernel(float* dstGradA, const float* srcGrad, co
     {
         dstGradA[k * rowSize + j] = srcC[startIdxC + j * lastStrideC] * (srcGrad[startIdxGrad + j * lastStrideGrad] - dotProd);
     }
-
 }
+
+/**
+ * @brief Cross entropy loss kernel
+ * 
+ * @param dstLoss 
+ * @param srcY 
+ * @param srcY_hat 
+ * @param tenLoss 
+ * @param tenY 
+ * @param tenY_hat 
+ * @param rowSize
+ * @param numRows
+ */
+__global__ void gpuCrossEntropy_kernel(float* dstLoss, const float* srcY, const float* srcY_hat, TensorStruct tenLoss, TensorStruct tenY, TensorStruct tenY_hat, int64_t rowSize, int64_t numRows)
+{
+    // Get the element we are copying, convert to int64_t to avoid overflow
+    int64_t k = int64_t(blockIdx.x) * blockDim.x + threadIdx.x;
+    if (k >= numRows) return;
+
+    // Get the starting index of the first element in the row
+    int64_t startIdxY_hat = tensorIdx(k * rowSize, tenY_hat, tenY_hat);
+    int64_t targIdx = tensorIdx(k, tenY, tenY);
+    
+    int64_t lastStrideY_hat = tenY_hat.strides[tenY_hat.nDim - 1];
+
+    float rowMax = -FLT_MAX;
+    
+    for (int64_t j = 0; j < rowSize; j++)
+    {
+        rowMax = fmaxf(rowMax, srcY_hat[startIdxY_hat + j * lastStrideY_hat]);
+    }
+
+    float rowSum = 0;
+    for (int64_t j = 0; j < rowSize; j++)
+    {
+        rowSum += expf(srcY_hat[startIdxY_hat + j * lastStrideY_hat] - rowMax);
+    }
+    dstLoss[k] = rowMax + logf(rowSum) - srcY_hat[startIdxY_hat + int(srcY[targIdx]) * lastStrideY_hat];
+}
+
+/**
+ * @brief Cross entropy loss gradient kernel
+ * 
+ * @param dstGradA
+ * @param srcY 
+ * @param srcY_hat 
+ * @param tenGradA
+ * @param tenY 
+ * @param tenY_hat 
+ * @param rowSize
+ * @param numRows
+ */
+__global__ void gpuCrossEntropy_grad_kernel(float* dstGradA, const float* srcY, const float* srcY_hat, TensorStruct tenGradA, TensorStruct tenY, TensorStruct tenY_hat, int64_t rowSize, int64_t numRows)
+{
+    // Get the element we are copying, convert to int64_t to avoid overflow
+    int64_t k = int64_t(blockIdx.x) * blockDim.x + threadIdx.x;
+    if (k >= numRows) return;
+
+    // Get the starting index of the first element in the row
+    int64_t startIdxY_hat = tensorIdx(k * rowSize, tenY_hat, tenY_hat);
+    int64_t targIdx = tensorIdx(k, tenY, tenY);
+    
+    int64_t t = int64_t(srcY[targIdx]);
+
+    int64_t lastStrideY_hat = tenY_hat.strides[tenY_hat.nDim - 1];
+
+    float rowMax = -FLT_MAX;
+    
+    for (int64_t j = 0; j < rowSize; j++)
+    {
+        rowMax = fmaxf(rowMax, srcY_hat[startIdxY_hat + j * lastStrideY_hat]);
+    }
+
+    float rowSum = 0;
+    for (int64_t j = 0; j < rowSize; j++)
+    {
+        rowSum += expf(srcY_hat[startIdxY_hat + j * lastStrideY_hat] - rowMax);
+    }
+
+    for (int64_t j = 0; j < rowSize; j++)
+    {
+        dstGradA[k * rowSize + j] = expf(srcY_hat[startIdxY_hat + j * lastStrideY_hat] - rowMax) / rowSum / numRows;
+    }
+
+    dstGradA[k * rowSize + t] -= 1.0f / numRows;
+}
+
 
 // Callable functions
 
@@ -550,5 +636,53 @@ void gpuSoftmax_grad(float* dstGradA, const float* srcGrad, const float* srcC, T
         rowSize, 
         numRows
     );
-    cudaFuncStatus(cudaGetLastError(), "Tensor gpuTensorSoftmax");
+    cudaFuncStatus(cudaGetLastError(), "Tensor gpuTensorSoftmax_grad");
+}
+
+void gpuCrossEntropy(float* dstLoss, const float* srcY, const float* srcY_hat, TensorStruct tenLoss, TensorStruct tenY, TensorStruct tenY_hat)
+{
+    if (tenLoss.numel == 0)
+    {
+        return;
+    }
+    int blockSize = 256;
+    int64_t rowSize = tenY_hat.shape[tenY_hat.nDim - 1];
+    int64_t numRows = tenLoss.numel;
+    int numBlocks = int((numRows + blockSize - 1) / blockSize);
+
+    gpuCrossEntropy_kernel<<<numBlocks, blockSize>>>(
+        dstLoss, 
+        srcY,
+        srcY_hat,
+        tenLoss, 
+        tenY,
+        tenY_hat,
+        rowSize, 
+        numRows
+    );
+    cudaFuncStatus(cudaGetLastError(), "Tensor gpuCrossEntropy");
+}
+
+void gpuCrossEntropy_grad(float* dstGradA, const float* srcY, const float* srcY_hat, TensorStruct tenGradA, TensorStruct tenY, TensorStruct tenY_hat)
+{
+    if (tenGradA.numel == 0)
+    {
+        return;
+    }
+    int blockSize = 256;
+    int64_t rowSize = tenY_hat.shape[tenY_hat.nDim - 1];
+    int64_t numRows = tenY.numel;
+    int numBlocks = int((numRows + blockSize - 1) / blockSize);
+
+    gpuCrossEntropy_grad_kernel<<<numBlocks, blockSize>>>(
+        dstGradA, 
+        srcY,
+        srcY_hat,
+        tenGradA, 
+        tenY,
+        tenY_hat,
+        rowSize, 
+        numRows
+    );
+    cudaFuncStatus(cudaGetLastError(), "Tensor gpuCrossEntropy_grad");
 }

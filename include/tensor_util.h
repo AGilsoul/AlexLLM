@@ -195,3 +195,21 @@ Tensor softmax(const Tensor& A);
  * @return Tensor 
  */
 Tensor softmax_grad(const Tensor& grad, const Tensor& C);
+
+/**
+ * @brief Cross entropy loss
+ * 
+ * @param Y Expected value tensor
+ * @param Y_hat Output tensor
+ * @return float 
+ */
+float crossEntropy(const Tensor& Y, const Tensor& Y_hat);
+
+/**
+ * @brief Cross entropy loss gradient
+ * 
+ * @param Y Expected value tensor
+ * @param Y_hat Output tensor
+ * @return Tensor 
+ */
+Tensor crossEntropy_grad(const Tensor& Y, const Tensor& Y_hat);

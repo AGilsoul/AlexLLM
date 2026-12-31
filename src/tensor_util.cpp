@@ -18,6 +18,7 @@ using std::vector;
 using std::to_string;
 using std::copy;
 using std::function;
+using std::log;
 
 
 // HELPERS
@@ -716,16 +717,18 @@ Tensor softmax(const Tensor& A)
             int64_t startIdx = tensorIdx(i, shapeA, stridesA, 0, nDim - 1, offsetA);
             float rowMax = -FLT_MAX;
             
+            int64_t lastStrideA = stridesA[nDim - 1];
+            
             for (int64_t j = 0; j < rowSize; j++)
             {
-                rowMax = max(rowMax, memA[startIdx + j * stridesA[nDim - 1]]);
+                rowMax = max(rowMax, memA[startIdx + j * lastStrideA]);
             }
 
             float rowSum = 0;
             for (int64_t j = 0; j < rowSize; j++)
             {
                 // C will always have last stride of 1, we just made it
-                memC[i * rowSize + j] = exp(memA[startIdx + j * stridesA[nDim - 1]] - rowMax);
+                memC[i * rowSize + j] = exp(memA[startIdx + j * lastStrideA] - rowMax);
                 rowSum += memC[i * rowSize + j];
             }
             
@@ -763,6 +766,10 @@ Tensor softmax_grad(const Tensor& grad, const Tensor& C)
     }
     // Columns per row
     int64_t rowSize = shapeC[nDim - 1];
+    if (rowSize <= 0)
+    {
+        throw invalid_argument(string("Cannot perform softmax gradient on tensor with shape ") + vectorInt64ToString(shapeC));
+    }
 
     Tensor dA(shapeC, C.storage()->device());
 
@@ -806,3 +813,168 @@ Tensor softmax_grad(const Tensor& grad, const Tensor& C)
     }
     return dA;
 }
+
+
+
+float crossEntropy(const Tensor& Y, const Tensor& Y_hat)
+{
+    vector<int64_t> shapeY_hat = Y_hat.shape();
+    vector<int64_t> stridesY_hat = Y_hat.strides();
+    vector<int64_t> stridesY = Y.strides();
+    int nDim = int(shapeY_hat.size());
+    if (nDim == 0)
+    {
+        throw invalid_argument(string("Cannot perform cross entropy on tensor with shape ") + vectorInt64ToString(shapeY_hat));
+    }
+    // Columns per row
+    int64_t rowSize = shapeY_hat[nDim - 1];
+    if (rowSize <= 0)
+    {
+        throw invalid_argument(string("Cannot perform cross entropy on tensor with shape ") + vectorInt64ToString(shapeY_hat));
+    }
+
+    const vector<int64_t> compareY_hatShape(shapeY_hat.begin(), shapeY_hat.end() - 1);
+    if (compareY_hatShape != Y.shape())
+    {
+        throw invalid_argument("Output tensor Y_hat shape " + vectorInt64ToString(shapeY_hat) + " incompatible with label tensor of shape " + vectorInt64ToString(Y.shape()));
+    }
+
+
+    const float* memY = static_cast<const float*>(Y.storage()->data());
+    const float* memY_hat = static_cast<const float*>(Y_hat.storage()->data());
+
+    if (Y_hat.storage()->device() == Device::CPU)
+    {
+        double total = 0;
+        // Total number of rows
+        int64_t numRows = Y_hat.numel() / rowSize;
+        int64_t offsetY = Y.offset();
+        int64_t offsetY_hat = Y_hat.offset();
+        // Only do this along the last dimension of the tensor (for every row)
+        for (int64_t i = 0; i < numRows; i++)
+        {
+            // Get the starting index of the first element in the row
+            int64_t startIdxY_hat = tensorIdx(i, shapeY_hat, stridesY_hat, 0, nDim - 1, offsetY_hat);
+            int64_t targIdx = tensorIdx(i, shapeY_hat, stridesY, 0, nDim - 1, offsetY);
+            
+            int64_t lastStrideY_hat = stridesY_hat[nDim - 1];
+
+            float rowMax = -FLT_MAX;
+            
+            for (int64_t j = 0; j < rowSize; j++)
+            {
+                rowMax = max(rowMax, memY_hat[startIdxY_hat + j * lastStrideY_hat]);
+            }
+
+            float rowSum = 0;
+            for (int64_t j = 0; j < rowSize; j++)
+            {
+                rowSum += exp(memY_hat[startIdxY_hat + j * lastStrideY_hat] - rowMax);
+            }
+
+            total += rowMax + log(rowSum) - memY_hat[startIdxY_hat + int(memY[targIdx]) *lastStrideY_hat];
+        }
+        return total / Y.numel();
+    }
+    else
+    {
+        TensorStruct tenY = Y.makeTensorStruct();
+        TensorStruct tenY_hat = Y_hat.makeTensorStruct();
+        Tensor lossTensor(Y.shape(), Y.storage()->device());
+        TensorStruct tenLoss = lossTensor.makeTensorStruct();
+        float* memLoss = static_cast<float*>(lossTensor.storage()->data());
+
+        // Get the cross entropy loss for each row
+        gpuCrossEntropy(memLoss, memY, memY_hat, tenLoss, tenY, tenY_hat);
+        // Copy it to the host to sum!
+        Tensor lossTensorHost = lossTensor.toHost();
+        float* memLossHost = static_cast<float*>(lossTensorHost.storage()->data());
+        double total = 0;
+        for (int i = 0; i < lossTensorHost.numel(); i++)
+        {
+            total += memLossHost[i];
+        }
+        return total / lossTensorHost.numel();
+    }
+}
+
+
+Tensor crossEntropy_grad(const Tensor& Y, const Tensor& Y_hat)
+{
+    vector<int64_t> shapeY_hat = Y_hat.shape();
+    vector<int64_t> stridesY_hat = Y_hat.strides();
+    vector<int64_t> stridesY = Y.strides();
+    int nDim = int(shapeY_hat.size());
+    if (nDim == 0)
+    {
+        throw invalid_argument(string("Cannot perform cross entropy on tensor with shape ") + vectorInt64ToString(shapeY_hat));
+    }
+    // Columns per row
+    int64_t rowSize = shapeY_hat[nDim - 1];
+    if (rowSize <= 0)
+    {
+        throw invalid_argument(string("Cannot perform cross entropy on tensor with shape ") + vectorInt64ToString(shapeY_hat));
+    }
+
+    const vector<int64_t> compareY_hatShape(shapeY_hat.begin(), shapeY_hat.end() - 1);
+    if (compareY_hatShape != Y.shape())
+    {
+        throw invalid_argument("Output tensor Y_hat shape " + vectorInt64ToString(shapeY_hat) + " incompatible with label tensor of shape " + vectorInt64ToString(Y.shape()));
+    }
+
+    Tensor dA(shapeY_hat, Y_hat.storage()->device());
+
+    const float* memY = static_cast<const float*>(Y.storage()->data());
+    const float* memY_hat = static_cast<const float*>(Y_hat.storage()->data());
+    float* memGradA = static_cast<float*>(dA.storage()->data());
+
+    if (Y_hat.storage()->device() == Device::CPU)
+    {
+        // Total number of rows
+        int64_t numRows = Y_hat.numel() / rowSize;
+        int64_t offsetY = Y.offset();
+        int64_t offsetY_hat = Y_hat.offset();
+        // Only do this along the last dimension of the tensor (for every row)
+        for (int64_t i = 0; i < numRows; i++)
+        {
+            // Get the starting index of the first element in the row
+            int64_t startIdxY_hat = tensorIdx(i, shapeY_hat, stridesY_hat, 0, nDim - 1, offsetY_hat);
+            int64_t targIdx = tensorIdx(i, shapeY_hat, stridesY, 0, nDim - 1, offsetY);
+            
+            int64_t t = int64_t(memY[targIdx]);
+
+            int64_t lastStrideY_hat = stridesY_hat[nDim - 1];
+
+            float rowMax = -FLT_MAX;
+            
+            for (int64_t j = 0; j < rowSize; j++)
+            {
+                rowMax = max(rowMax, memY_hat[startIdxY_hat + j * lastStrideY_hat]);
+            }
+
+            float rowSum = 0;
+            for (int64_t j = 0; j < rowSize; j++)
+            {
+                rowSum += exp(memY_hat[startIdxY_hat + j * lastStrideY_hat] - rowMax);
+            }
+
+            for (int64_t j = 0; j < rowSize; j++)
+            {
+                memGradA[i * rowSize + j] = exp(memY_hat[startIdxY_hat + j * lastStrideY_hat] - rowMax) / rowSum / numRows;
+            }
+
+            memGradA[i * rowSize + t] -= 1.0f / numRows;
+        }
+    }
+    else
+    {
+        TensorStruct tenY = Y.makeTensorStruct();
+        TensorStruct tenY_hat = Y_hat.makeTensorStruct();
+        TensorStruct tenGradA = dA.makeTensorStruct();
+        // Get the cross entropy loss for each row
+        gpuCrossEntropy_grad(memGradA, memY, memY_hat, tenGradA, tenY, tenY_hat);
+        
+    }
+    return dA;
+}
+

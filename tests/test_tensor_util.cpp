@@ -1823,3 +1823,39 @@ TEST(TensorActivations, SoftmaxTestGPU)
     }
 }
 
+// Tests that cross entropy loss works correctly
+TEST(TensorLoss, CrossEntropyOneRowCPU)
+{
+    Tensor Y_hat({1, 3}, Device::CPU);
+    Y_hat.loadDataToMem({1, 2, 3});
+    Tensor Y({1}, Device::CPU);
+    Y.loadDataToMem({2});
+    float loss = crossEntropy(Y, Y_hat);
+    EXPECT_NEAR(0.4076060, loss, 1e-3);
+}
+
+// Tests that cross entropy loss works correctly
+TEST(TensorLoss, CrossEntropyMultBatchesCPU)
+{
+    Tensor Y_hat({2, 2, 3}, Device::CPU);
+    Y_hat.loadDataToMem({1, 2, 3, 3, 1, -1, 0, 0, 0, 1000, 1001, 1002});
+    Tensor Y({2, 2}, Device::CPU);
+    Y.loadDataToMem({2, 0, 1, 2});
+    float loss = crossEntropy(Y, Y_hat);
+    EXPECT_NEAR(0.5141890, loss, 1e-3);
+}
+
+// Tests that cross entropy loss works correctly
+TEST(TensorLoss, CrossEntropyMultBatchesGPU)
+{
+    Tensor Y_hat({2, 2, 3}, Device::CPU);
+    Y_hat.loadDataToMem({1, 2, 3, 3, 1, -1, 0, 0, 0, 1000, 1001, 1002});
+    Tensor Y({2, 2}, Device::CPU);
+    Y.loadDataToMem({2, 0, 1, 2});
+    Tensor gpuY_hat = Y_hat.toDevice();
+    Tensor gpuY = Y.toDevice();
+
+    float loss = crossEntropy(Y, Y_hat);
+    float lossGPU = crossEntropy(gpuY, gpuY_hat);
+    EXPECT_NEAR(lossGPU, loss, 1e-3);
+}

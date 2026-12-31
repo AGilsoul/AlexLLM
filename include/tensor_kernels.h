@@ -130,3 +130,27 @@ void gpuSoftmax(float* dstC, const float* srcA, TensorStruct tenC, TensorStruct 
  * @param tenY TensorStruct C
  */
 void gpuSoftmax_grad(float* dstGradA, const float* srcGrad, const float* srcC, TensorStruct tenGradA, TensorStruct tenGrad, TensorStruct tenc);
+
+/**
+ * @brief Cross entropy loss function
+ * 
+ * @param dstLoss Destination for loss of each row
+ * @param srcY Source target indices
+ * @param srcY_hat Source outputs
+ * @param tenLoss TensorStruct for loss tensor
+ * @param tenY TensorStruct for Y
+ * @param tenY_hat TensorStruct for Y_hat
+ */
+void gpuCrossEntropy(float* dstLoss, const float* srcY, const float* srcY_hat, TensorStruct tenLoss, TensorStruct tenY, TensorStruct tenY_hat);
+
+/**
+ * @brief Cross entropy loss function gradient
+ * 
+ * @param dstGradA Destination for gradient
+ * @param srcY Source target indices
+ * @param srcY_hat Source outputs
+ * @param tenGradA TensorStruct for gradient tensor
+ * @param tenY TensorStruct for Y
+ * @param tenY_hat TensorStruct for Y_hat
+ */
+void gpuCrossEntropy_grad(float* dstGradA, const float* srcY, const float* srcY_hat, TensorStruct tenGradA, TensorStruct tenY, TensorStruct tenY_hat);
