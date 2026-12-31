@@ -1761,7 +1761,7 @@ TEST(TensorActivations, ReLUTestCPU)
 
     for (int i = 0; i < int(expected.size()); i++)
     {
-        EXPECT_NEAR(expected[0], dataC[0], tol);
+        EXPECT_NEAR(expected[i], dataC[i], tol);
     }
 }
 
@@ -1781,7 +1781,7 @@ TEST(TensorActivations, ReLUTestGPU)
 
     for (int i = 0; i < int(dataC.size()); i++)
     {
-        EXPECT_NEAR(dataGPUC[0], dataC[0], tol);
+        EXPECT_NEAR(dataGPUC[i], dataC[i], tol);
     }
 }
 
@@ -1798,7 +1798,7 @@ TEST(TensorActivations, SoftmaxTestCPU)
 
     for (int i = 0; i < int(expected.size()); i++)
     {
-        EXPECT_NEAR(expected[0], dataC[0], tol);
+        EXPECT_NEAR(expected[i], dataC[i], tol);
     }
 }
 
@@ -1819,7 +1819,7 @@ TEST(TensorActivations, SoftmaxTestGPU)
 
     for (int i = 0; i < int(expected.size()); i++)
     {
-        EXPECT_NEAR(dataGPUC[0], dataC[0], tol);
+        EXPECT_NEAR(dataGPUC[i], dataC[i], tol);
     }
 }
 

@@ -745,7 +745,64 @@ Tensor softmax(const Tensor& A)
 }
 
 
-Tensor softmax_grad(const Tensor& grad, const Tensor& A)
+Tensor softmax_grad(const Tensor& grad, const Tensor& C)
 {
-    return A.toHost();
+    vector<int64_t> shapeC = C.shape();
+    vector<int64_t> shapeGrad = grad.shape();
+    vector<int64_t> stridesC = C.strides();
+    vector<int64_t> stridesGrad = grad.strides();
+
+    int nDim = int(shapeC.size());
+    if (nDim == 0)
+    {
+        throw invalid_argument(string("Cannot perform softmax gradient on tensor with shape ") + vectorInt64ToString(shapeC));
+    }
+    if (shapeC != shapeGrad)
+    {
+        throw invalid_argument(string("Gradient and output tensor shapes unequal: ") + vectorInt64ToString(shapeGrad) + " != " + vectorInt64ToString(shapeC));
+    }
+    // Columns per row
+    int64_t rowSize = shapeC[nDim - 1];
+
+    Tensor dA(shapeC, C.storage()->device());
+
+    const float* memGrad = static_cast<const float*>(grad.storage()->data());
+    const float* memC = static_cast<const float*>(C.storage()->data());
+    float* memGradA = static_cast<float*>(dA.storage()->data());
+
+    if (C.storage()->device() == Device::CPU)
+    {
+        // Total number of rows
+        int64_t numRowsC = C.numel() / rowSize;
+        int64_t offsetC = C.offset();
+        int64_t offsetGrad = grad.offset();
+        // Only do this along the last dimension of the tensor (for every row)
+        for (int64_t i = 0; i < numRowsC; i++)
+        {
+            int64_t lastStrideC = stridesC[nDim - 1];
+            int64_t lastStrideGrad = stridesGrad[nDim - 1];
+            // Get the starting index of the first element in the row
+            int64_t startIdxC = tensorIdx(i, shapeC, stridesC, 0, nDim - 1, offsetC);
+            int64_t startIdxGrad = tensorIdx(i, shapeGrad, stridesGrad, 0, nDim - 1, offsetGrad);
+
+            float dotProd = 0;
+            for (int64_t j = 0; j < rowSize; j++)
+            {
+                dotProd += memGrad[startIdxGrad + j * lastStrideGrad] * memC[startIdxC + j * lastStrideC];
+            }
+
+            for (int64_t j = 0; j < rowSize; j++)
+            {
+                memGradA[i * rowSize + j] = memC[startIdxC + j * lastStrideC] * (memGrad[startIdxGrad + j * lastStrideGrad] - dotProd);
+            }
+        }
+    }
+    else
+    {
+        TensorStruct tenGrad = grad.makeTensorStruct();
+        TensorStruct tenGradA = dA.makeTensorStruct();
+        TensorStruct tenC = C.makeTensorStruct();
+        gpuSoftmax_grad(memGradA, memGrad, memC, tenGradA, tenGrad, tenC);
+    }
+    return dA;
 }

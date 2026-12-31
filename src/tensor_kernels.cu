@@ -287,32 +287,66 @@ __global__ void gpuSoftmax_kernel(float* dstC, const float* srcA, TensorStruct t
 {
     // Get the element we are copying, convert to int64_t to avoid overflow
     int64_t k = int64_t(blockIdx.x) * blockDim.x + threadIdx.x;
-    if (k >= tenC.numel) return;
-
-    int64_t idxA = tensorIdx(k, tenA, tenA);
-    dstC[k] = fmaxf(srcA[idxA], float(0));
-
+    if (k >= numRows) return;
 
     // Get the starting index of the first element in the row
-    int64_t startIdx = tensorIdx(k, tenA, tenA);
+    int64_t startIdx = tensorIdx(k * rowSize, tenA, tenA);
     float rowMax = -FLT_MAX;
     
     for (int64_t j = 0; j < rowSize; j++)
     {
-        rowMax = max(rowMax, srcA[startIdx + j * tenA.strides[tenA.nDim - 1]]);
+        rowMax = fmaxf(rowMax, srcA[startIdx + j * tenA.strides[tenA.nDim - 1]]);
     }
 
     float rowSum = 0;
     for (int64_t j = 0; j < rowSize; j++)
     {
         // C will always have last stride of 1, we just made it
-        dstC[k * rowSize + j] = exp(srcA[startIdx + j * tenA.strides[tenA.nDim - 1]] - rowMax);
+        dstC[k * rowSize + j] = expf(srcA[startIdx + j * tenA.strides[tenA.nDim - 1]] - rowMax);
         rowSum += dstC[k * rowSize + j];
     }
     
     for (int64_t j = 0; j < rowSize; j++)
     {
         dstC[k * rowSize + j] /= rowSum;
+    }
+
+}
+
+
+/**
+ * @brief Kernel for Softmax gradient
+ * 
+ * @param dstGradA Destination memory dA
+ * @param srcGrad Source memory grad
+ * @param srcC Source memory C
+ * @param tenGradA TensorStruct dA
+ * @param tenGrad TensorStruct grad
+ * @param tenC TensorStruct C
+ * @param rowSize Size of rows
+ * @param numRows Number of rows
+ */
+__global__ void gpuSoftmax_grad_kernel(float* dstGradA, const float* srcGrad, const float* srcC, TensorStruct tenGradA, TensorStruct tenGrad, TensorStruct tenC, int64_t rowSize, int64_t numRows)
+{
+    // Get the element we are copying, convert to int64_t to avoid overflow
+    int64_t k = int64_t(blockIdx.x) * blockDim.x + threadIdx.x;
+    if (k >= numRows) return;
+
+    int64_t lastStrideC = tenC.strides[tenC.nDim - 1];
+    int64_t lastStrideGrad = tenGrad.strides[tenC.nDim - 1];
+    // Get the starting index of the first element in the row
+    int64_t startIdxC = tensorIdx(k * rowSize, tenC, tenC);
+    int64_t startIdxGrad = tensorIdx(k * rowSize, tenGrad, tenGrad);
+
+    float dotProd = 0;
+    for (int64_t j = 0; j < rowSize; j++)
+    {
+        dotProd += srcGrad[startIdxGrad + j * lastStrideGrad] * srcC[startIdxC + j * lastStrideC];
+    }
+
+    for (int64_t j = 0; j < rowSize; j++)
+    {
+        dstGradA[k * rowSize + j] = srcC[startIdxC + j * lastStrideC] * (srcGrad[startIdxGrad + j * lastStrideGrad] - dotProd);
     }
 
 }
@@ -489,6 +523,30 @@ void gpuSoftmax(float* dstC, const float* srcA, TensorStruct tenC, TensorStruct 
         srcA,
         tenC, 
         tenA,
+        rowSize, 
+        numRows
+    );
+    cudaFuncStatus(cudaGetLastError(), "Tensor gpuTensorSoftmax");
+}
+
+void gpuSoftmax_grad(float* dstGradA, const float* srcGrad, const float* srcC, TensorStruct tenGradA, TensorStruct tenGrad, TensorStruct tenC)
+{
+    if (tenGradA.numel == 0)
+    {
+        return;
+    }
+    int blockSize = 256;
+    int64_t rowSize = tenGradA.shape[tenGradA.nDim - 1];
+    int64_t numRows = tenGradA.numel / rowSize;
+    int numBlocks = int((numRows + blockSize - 1) / blockSize);
+
+    gpuSoftmax_grad_kernel<<<numBlocks, blockSize>>>(
+        dstGradA, 
+        srcGrad,
+        srcC,
+        tenGradA, 
+        tenGrad,
+        tenC,
         rowSize, 
         numRows
     );

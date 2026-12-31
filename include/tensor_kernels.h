@@ -124,9 +124,9 @@ void gpuSoftmax(float* dstC, const float* srcA, TensorStruct tenC, TensorStruct 
  * 
  * @param dstGradA Destination memory dA
  * @param srcGrad Source memory gradient
- * @param srcA Source memory A
+ * @param srcY Source memory C
  * @param tenGradA TensorStruct dA
  * @param tenGrad TensorStruct gradient
- * @param tenA TensorStruct A
+ * @param tenY TensorStruct C
  */
-void gpuSoftmax_grad(float* dstGradA, const float* srcGrad, const float* srcA, TensorStruct tenGradA, TensorStruct tenGrad, TensorStruct tenA);
+void gpuSoftmax_grad(float* dstGradA, const float* srcGrad, const float* srcC, TensorStruct tenGradA, TensorStruct tenGrad, TensorStruct tenc);

@@ -80,15 +80,24 @@ static void binaryOpGradTest(vector<int64_t> shapeA, vector<int64_t> shapeB, fun
 {
     Tensor A = randomTensor(shapeA, lo, hi, Device::CPU);
     Tensor B = randomTensor(shapeB, lo, hi, Device::CPU);
+    Tensor gpuA = A.toDevice();
+    Tensor gpuB = B.toDevice();
     Tensor C = op(A, B);
     Tensor lossWeights = randomTensor(C.shape(), lo, hi, C.storage()->device());
+    Tensor gpuLossWeights = lossWeights.toDevice();
     OpGrads gradients = opGrad(lossWeights, A, B);
+    OpGrads gpuGradients = opGrad(gpuLossWeights, gpuA, gpuB);
     Tensor dA = gradients.dA;
+    Tensor gpuGradA = gpuGradients.dA;
     EXPECT_EQ(dA.shape(), A.shape());
     vector<float> dataAGrad = dA.loadDataFromMem();
     Tensor dB = gradients.dB;
+    Tensor gpuGradB = gpuGradients.dB;
     EXPECT_EQ(dB.shape(), B.shape());
     vector<float> dataBGrad = dB.loadDataFromMem();
+    EXPECT_EQ(dA, gpuGradA.loadDataFromMem());
+    EXPECT_EQ(dB, gpuGradB.loadDataFromMem());
+
 
     float* dataA = static_cast<float*>(A.storage()->data());
     float* dataB = static_cast<float*>(B.storage()->data());
@@ -130,11 +139,15 @@ static void binaryOpGradTest(vector<int64_t> shapeA, vector<int64_t> shapeB, fun
 static void unaryOpGradTest(vector<int64_t> shapeA, function<Tensor(Tensor)> op, function<Tensor(Tensor, Tensor)> opGrad, float lo = -1, float hi = 1)
 {
     Tensor A = randomTensor(shapeA, lo, hi, Device::CPU);
+    Tensor gpuA = A.toDevice();
     Tensor C = op(A);
     Tensor lossWeights = randomTensor(C.shape(), lo, hi, C.storage()->device());
+    Tensor gpuLossWeights = lossWeights.toDevice();
     Tensor dA = opGrad(lossWeights, A);
+    Tensor gpuGradA = opGrad(gpuLossWeights, gpuA);
     EXPECT_EQ(dA.shape(), A.shape());
     vector<float> dataAGrad = dA.loadDataFromMem();
+    EXPECT_EQ(dataAGrad, gpuGradA.loadDataFromMem());
 
     float* dataA = static_cast<float*>(A.storage()->data());
 
@@ -212,4 +225,12 @@ TEST(TestReLUGradients, ReLUTest)
     unaryOpGradTest({2, 3}, ReLU, ReLU_grad);
     unaryOpGradTest({4, 2, 3}, ReLU, ReLU_grad);
     unaryOpGradTest({12, 4, 2, 3}, ReLU, ReLU_grad);
+}
+
+// Tests that softmax gets gradients correctly
+TEST(TestSoftmaxGradients, SoftmaxTest)
+{
+    unaryOpGradTest({2, 3}, softmax, [](Tensor grad, Tensor A) { return softmax_grad(grad, softmax(A)); });
+    unaryOpGradTest({4, 2, 3}, softmax, [](Tensor grad, Tensor A) { return softmax_grad(grad, softmax(A)); });
+    unaryOpGradTest({12, 4, 2, 3}, softmax, [](Tensor grad, Tensor A) { return softmax_grad(grad, softmax(A)); });
 }
