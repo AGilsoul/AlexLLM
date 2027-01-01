@@ -142,7 +142,28 @@ class Tensor
          * 
          * @return vector<float>
          */
-        vector<float> loadDataFromMem();
+        vector<float> loadDataFromMem() const;
+
+        /**
+         * @brief Returns the device the memory is stored on
+         * 
+         * @return Device 
+         */
+        Device device() const;
+
+        /**
+         * @brief Returns the data stored in the tensor, in contiguous order
+         * 
+         * @return vector<float> 
+         */
+        vector<float> get() const;
+
+        /**
+         * @brief Loads a vector into the tensor 
+         * 
+         * @param data Data to load
+         */
+        void load(const vector<float>& data);
 
     private:
         /**

@@ -43,8 +43,8 @@ set_target_properties(alexllm_core PROPERTIES POSITION_INDEPENDENT_CODE ON)
 target_include_directories(alexllm_core PUBLIC include)
 target_link_libraries(alexllm_core PUBLIC CUDA::cudart_static)
 
-nanobind_add_module(my_ext src/my_ext.cpp)
-target_link_libraries(my_ext PRIVATE alexllm_core)
+nanobind_add_module(alexllm_ext src/alexllm_ext.cpp)
+target_link_libraries(alexllm_ext PRIVATE alexllm_core)
 
 
 # ---------------- Tests ----------------

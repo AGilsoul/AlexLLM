@@ -814,8 +814,6 @@ Tensor softmax_grad(const Tensor& grad, const Tensor& C)
     return dA;
 }
 
-
-
 float crossEntropy(const Tensor& Y, const Tensor& Y_hat)
 {
     vector<int64_t> shapeY_hat = Y_hat.shape();
@@ -901,6 +899,7 @@ float crossEntropy(const Tensor& Y, const Tensor& Y_hat)
 
 Tensor crossEntropy_grad(const Tensor& Y, const Tensor& Y_hat)
 {
+
     vector<int64_t> shapeY_hat = Y_hat.shape();
     vector<int64_t> stridesY_hat = Y_hat.strides();
     vector<int64_t> stridesY = Y.strides();
@@ -921,6 +920,7 @@ Tensor crossEntropy_grad(const Tensor& Y, const Tensor& Y_hat)
     {
         throw invalid_argument("Output tensor Y_hat shape " + vectorInt64ToString(shapeY_hat) + " incompatible with label tensor of shape " + vectorInt64ToString(Y.shape()));
     }
+
 
     Tensor dA(shapeY_hat, Y_hat.storage()->device());
 

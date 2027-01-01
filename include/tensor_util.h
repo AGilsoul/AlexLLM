@@ -197,7 +197,7 @@ Tensor softmax(const Tensor& A);
 Tensor softmax_grad(const Tensor& grad, const Tensor& C);
 
 /**
- * @brief Cross entropy loss
+ * @brief Cross entropy loss, expected values must be whole numbers, in the range [0, row size), not checked
  * 
  * @param Y Expected value tensor
  * @param Y_hat Output tensor

@@ -337,14 +337,35 @@ TensorStruct Tensor::makeTensorStruct() const
 
 void Tensor::loadDataToMem(const vector<float>& data)
 {
-    this->storage_->copyFromHost(data.data(), data.size() * sizeof(float));
+    if (!this->isContiguous())
+        throw invalid_argument("Cannot write to a non-contiguous tensor, should only be done on fresh tensors.");
+    this->storage_->copyFromHost(data.data(), data.size() * sizeof(float), this->offset_ * sizeof(float));
 }
 
-vector<float> Tensor::loadDataFromMem()
+vector<float> Tensor::loadDataFromMem() const
 {
     vector<float> data(this->numel_);
-    this->storage_->copyToHost(data.data(), this->numel_ * sizeof(float));
+    this->storage_->copyToHost(data.data(), this->numel_ * sizeof(float), this->offset_ * sizeof(float));
     return data;
+}
+
+Device Tensor::device() const
+{
+    return this->storage_->device();
+}
+
+vector<float> Tensor::get() const
+{
+    return this->toContiguous().loadDataFromMem();
+}
+
+void Tensor::load(const vector<float>& data)
+{
+    if (this->numel_ != int64_t(data.size()))
+    {
+        throw invalid_argument(string("Vector of size ") + to_string(data.size()) + " does not match tensor with numel " + to_string(this->numel_));
+    }
+    this->loadDataToMem(data);
 }
 
 // PRIVATE FUNCTIONS
