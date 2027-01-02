@@ -1,4 +1,4 @@
-from alextensor.Tensor import Tensor
+from alextensor.tensor import Tensor
 
 def main():
     A = Tensor(

@@ -1,7 +1,45 @@
 import alexllm_ext as ax
 from numbers import Number
 import itertools
+import math
+import random
+import numpy as np
 
+
+def reshape_list(data: list, shape: list) -> list:
+    """Reshapes a list into the given shape
+
+    Args:
+        data (list): List to reshape
+        shape (list): Shape for list
+
+    Returns:
+        list: Reshaped list
+    """
+    # The way this works is
+    # This goes in reverse order of the  shape
+    # Groups the flat data in groups of size of the last shape
+    # Then does it againg for each element in the regrouped list with the next from last shape size
+
+    nested_data = data
+    cur_data = []
+    # Go backwards through the shape
+    for i in reversed(range(1, len(shape))):
+        # Get the current shape size
+        cur_shape = shape[i]
+        cur_elem_counter = 0
+        cur_cur_data = []
+        # Now go through each element in the new groups
+        for j in range(len(nested_data)):
+            cur_elem_counter += 1
+            cur_cur_data.append(nested_data[j])
+            if cur_elem_counter == cur_shape:
+                cur_data.append(cur_cur_data)
+                cur_cur_data = []
+                cur_elem_counter = 0
+        nested_data = cur_data
+        cur_data = []
+    return nested_data
 
 class Tensor:
     """Tensor class
@@ -89,32 +127,7 @@ class Tensor:
         Returns:
             list: Stored data
         """
-        # The way this works is
-        # This goes in reverse order of the tensor shape
-        # Groups the flat data in groups of size of the last shape
-        # Then does it againg for each element in the regrouped list with the next from last shape size
-
-        # Gets the flat data
-        nested_data = self._tensor.tolist()
-        cur_data = []
-        # Go backwards through the shape
-        for i in reversed(range(1, len(self.shape))):
-            # Get the current shape size
-            cur_shape = self.shape[i]
-            cur_elem_counter = 0
-            cur_cur_data = []
-            # Now go through each element in the new groups
-            for j in range(len(nested_data)):
-                cur_elem_counter += 1
-                cur_cur_data.append(nested_data[j])
-                if cur_elem_counter == cur_shape:
-                    cur_data.append(cur_cur_data)
-                    cur_cur_data = []
-                    cur_elem_counter = 0
-            nested_data = cur_data
-            cur_data = []
-
-        return nested_data
+        return reshape_list(self._tensor.tolist(), self.shape)
 
     def __repr__(self) -> str:
         return f'Tensor(shape={self.shape}, device={self.device}):\n{self.tolist()}'
@@ -197,3 +210,8 @@ class Tensor:
         """
         return self._tensor_init(ax.scalar_mul_tensor(-1, self._tensor))
 
+
+def rand_tensor(shape: list, lo: float, hi: float) -> Tensor:
+    numel = math.prod(shape)
+    data = reshape_list([random.uniform(lo, hi) for _ in range(numel)], shape)
+    return Tensor(data)

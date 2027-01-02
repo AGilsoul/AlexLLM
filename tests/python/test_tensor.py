@@ -1,5 +1,6 @@
 import pytest
-from alextensor.Tensor import Tensor
+import operator
+from alextensor.tensor import Tensor
 
 @pytest.mark.parametrize(
         'data, shape',
@@ -77,4 +78,34 @@ def test_transpose(device, data, dataT, dim0, dim1):
     assert(tenT2.tolist() == data)
 
 
+def test_elementwise(device):
+    ten_a = Tensor([[1.0, 2.0, 3.0], [4.0, 5.0, 6.0]], device=device)
+    ten_b = Tensor([[2.0, 4.0, 8.0], [1.0, 2.0, 4.0]], device=device)
 
+    assert((ten_a + ten_b).tolist() == [[3.0, 6.0, 11.0], [5.0, 7.0, 10.0]])
+    assert((ten_a - ten_b).tolist() == [[-1.0, -2.0, -5.0], [3.0, 3.0, 2.0]])
+    assert((ten_a * ten_b).tolist() == [[2.0, 8.0, 24.0], [4.0, 10.0, 24.0]])
+    assert((ten_a / ten_b).tolist() == [[0.5, 0.5, 0.375], [4.0, 2.5, 1.5]])
+
+def test_matmul(device):
+    ten_a = Tensor(
+        [
+            [
+                [ 1,  2, 3],
+                [ 4,  5, 6]
+            ],
+            [
+                [-1,  0, 2],
+                [ 3, -2, 1]
+            ]
+        ], device=device
+    )
+    ten_b = Tensor(
+        [
+            [1, 0],
+            [2, 1],
+            [0, 3]
+        ], device=device
+    )
+    assert((ten_a @ ten_b).tolist() == [[[5.0, 11.0], [14.0, 23.0]], [[-1.0, 6.0], [-1.0, 1.0]]])
+    assert((ten_a @ ten_b.transpose(0,1).transpose(0,1)).tolist() == [[[5.0, 11.0], [14.0, 23.0]], [[-1.0, 6.0], [-1.0, 1.0]]])
