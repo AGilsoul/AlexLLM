@@ -35,7 +35,7 @@ NB_MODULE(alexllm_ext, m)
         .def("transpose", &Tensor::transpose,
             nanobind::arg("dim0"), nanobind::arg("dim1"))
         .def("expand", &Tensor::expand,
-            nanobind::arg("shape"))
+            nanobind::arg("new_shape"))
         .def("load", &Tensor::load,
             nanobind::arg("data"))
         .def("tolist", &Tensor::get)
